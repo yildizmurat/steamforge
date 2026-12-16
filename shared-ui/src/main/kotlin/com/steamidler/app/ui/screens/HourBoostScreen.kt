@@ -313,7 +313,7 @@ fun HourBoostScreen(
                                 checked = isSelected,
                                 onCheckedChange = { onToggleSelect(game.appId) },
                             )
-                            GameHeaderThumbnail(appId = game.appId, contentDescription = game.name, width = 76.dp, height = 36.dp)
+                            GameHeaderThumbnail(appId = game.appId, contentDescription = game.name, width = 76.dp, height = 36.dp, customUrl = game.headerUrl)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = game.name,

@@ -13,6 +13,52 @@ object Formatters {
         return "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg"
     }
 
+    fun steamAchievementIconUrl(appId: Int, iconFile: String): String {
+        if (iconFile.isBlank()) return ""
+        if (iconFile.startsWith("http://") || iconFile.startsWith("https://")) return iconFile
+        return "https://cdn.fastly.steamstatic.com/steamcommunity/public/images/apps/$appId/$iconFile"
+    }
+
+    fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe < 1024L -> "$safe B"
+            safe < 1024L * 1024L -> String.format(trLocale, "%.1f KB", safe / 1024.0)
+            safe < 1024L * 1024L * 1024L -> String.format(trLocale, "%.2f MB", safe / (1024.0 * 1024.0))
+            else -> String.format(trLocale, "%.2f GB", safe / (1024.0 * 1024.0 * 1024.0))
+        }
+    }
+
+    fun formatCurrency(amount: Double, currencyCode: String): String {
+        val safe = if (amount.isFinite()) amount else 0.0
+        val code = currencyCode.trim().uppercase(Locale.ROOT)
+        return when (code) {
+            "TRY" -> String.format(trLocale, "%,.2f ₺", safe)
+            "USD" -> String.format(Locale.US, "$%,.2f", safe)
+            "EUR" -> String.format(trLocale, "%,.2f €", safe)
+            "GBP" -> String.format(Locale.UK, "£%,.2f", safe)
+            else -> String.format(trLocale, "%,.2f %s", safe, code)
+        }
+    }
+
+    private val nonAlphaNumRegex = Regex("""[^a-z0-9]+""")
+
+    fun normalizeGameTitle(title: String): String {
+        return title
+            .replace('\u0130', 'i')
+            .lowercase(Locale.ROOT)
+            .replace('ı', 'i')
+            .replace('ğ', 'g')
+            .replace('ü', 'u')
+            .replace('ş', 's')
+            .replace('ö', 'o')
+            .replace('ç', 'c')
+            .replace("™", "")
+            .replace("®", "")
+            .replace(nonAlphaNumRegex, " ")
+            .trim()
+    }
+
     fun formatDurationSeconds(totalSeconds: Long): String {
         val clamped = totalSeconds.coerceAtLeast(0L)
         val hours = clamped / 3600

@@ -1,15 +1,28 @@
 package com.steamidler.app
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.steamidler.app.core.LogBuffer
-import com.steamidler.app.data.AndroidStorage
+import com.steamidler.app.data.AndroidKeyStoreCipher
+import com.steamidler.app.data.SecureTokenStore
+import com.steamidler.app.data.SettingsStore
+import com.steamidler.app.data.SharedPrefsStringStorage
 import com.steamidler.app.service.IdlerForegroundService
+import com.steamidler.app.steam.AlertNotifier
 import `in`.dragonbra.javasteam.enums.EOSType
 import `in`.dragonbra.javasteam.util.log.LogListener
 import `in`.dragonbra.javasteam.util.log.LogManager
@@ -21,13 +34,20 @@ class SteamIdlerApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         attachJavaSteamLogger()
+        createAlertsChannel()
         val logBuffer = LogBuffer()
+        val securePrefs = getSharedPreferences(SecureTokenStore.PREFS_NAME, Context.MODE_PRIVATE)
+        val settingsPrefs = getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+
         container = AppContainer(
             logBuffer = logBuffer,
-            tokenStore = AndroidStorage.createTokenStore(this),
-            settingsStore = AndroidStorage.createSettingsStore(this),
+            baseSecureStorage = SharedPrefsStringStorage(securePrefs),
+            basePrefsStorage = SharedPrefsStringStorage(settingsPrefs),
+            cipher = AndroidKeyStoreCipher(),
             serviceController = IdlerForegroundService.createController(this, logBuffer),
+            alertNotifier = createAlertNotifier(),
             deviceName = buildDeviceName(),
+            platformLabel = "Android ${Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT}",
             clientOsType = EOSType.LinuxUnknown,
         )
     }
@@ -38,6 +58,50 @@ class SteamIdlerApp : Application(), SingletonImageLoader.Factory {
                 add(OkHttpNetworkFetcherFactory(callFactory = { container.webClient.httpClient }))
             }
             .build()
+    }
+
+    private fun createAlertsChannel() {
+        val channel = NotificationChannel(
+            ALERTS_CHANNEL_ID,
+            "İndirim ve Fiyat Alarmları",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "İstek listesindeki oyunlar indirime girdiğinde veya hedef fiyata düştüğünde bildirir."
+        }
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+    }
+
+    private fun createAlertNotifier(): AlertNotifier = object : AlertNotifier {
+        override fun notifyAlert(id: Int, title: String, message: String) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    this@SteamIdlerApp,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return
+            }
+            val openIntent = Intent(this@SteamIdlerApp, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pending = PendingIntent.getActivity(
+                this@SteamIdlerApp,
+                id,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(this@SteamIdlerApp, ALERTS_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_idler)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            runCatching {
+                NotificationManagerCompat.from(this@SteamIdlerApp).notify(id, notification)
+            }
+        }
     }
 
     private fun buildDeviceName(): String {
@@ -68,5 +132,9 @@ class SteamIdlerApp : Application(), SingletonImageLoader.Factory {
                 }
             },
         )
+    }
+
+    companion object {
+        const val ALERTS_CHANNEL_ID = "steam_forge_alerts_channel"
     }
 }

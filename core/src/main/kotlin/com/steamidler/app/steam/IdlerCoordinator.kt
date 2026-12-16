@@ -39,6 +39,7 @@ class IdlerCoordinator(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val itemDropDebounceMs: Long = DEFAULT_ITEM_DROP_DEBOUNCE_MS,
+    private val onFarmingFinished: (() -> Unit)? = null,
 ) {
     private val _idlingStatus = MutableStateFlow(IdlingStatus())
     val idlingStatus: StateFlow<IdlingStatus> = _idlingStatus.asStateFlow()
@@ -79,8 +80,10 @@ class IdlerCoordinator(
     private var autoResumeJob: Job? = null
     private var pausedByOtherSession = false
     private var lastSentAppIds: List<Int> = emptyList()
+    private var lastSentCustomTitle: String? = null
     private var currentPlan: CardFarmPlan? = null
     private var requestedHourBoostIds: List<Int> = emptyList()
+    private var requestedCustomTitle: String? = null
 
     fun refreshAllData() {
         scope.launch { refreshOwnedGames() }
@@ -204,10 +207,15 @@ class IdlerCoordinator(
             val settings = settingsStore.settings.value
             val plan = buildPlanLocked()
             if (plan.selectedAppIds.isEmpty()) {
-                val msg = if (plan.totalGamesWithDrops > 0) {
-                    "Tüm kartlı oyunlar hariç tutulmuş."
-                } else {
-                    "Düşürülecek kart hakkı bulunamadı."
+                val msg = when {
+                    plan.skippedRefundableCount > 0 ->
+                        "${plan.skippedRefundableCount} oyun 2 saat altı (iade edilebilir) olduğu için atlandı."
+                    settings.idlePriorityQueueOnly ->
+                        "Öncelik kuyruğunda kart hakkı kalan oyun bulunamadı."
+                    plan.totalGamesWithDrops > 0 ->
+                        "Tüm kartlı oyunlar hariç tutulmuş."
+                    else ->
+                        "Düşürülecek kart hakkı bulunamadı."
                 }
                 _events.tryEmit(msg)
                 logBuffer.info(msg)
@@ -217,7 +225,7 @@ class IdlerCoordinator(
 
             currentPlan = plan
             pausedByOtherSession = false
-            val blocked = settings.autoPauseOnOtherSession && gateway.isPlayingBlocked
+            val blocked = settings.autoPauseOnOtherSession && !settings.ignoreClientStatus && gateway.isPlayingBlocked
             if (blocked) {
                 pausedByOtherSession = true
             }
@@ -258,24 +266,35 @@ class IdlerCoordinator(
         }
     }
 
-    suspend fun startHourBoosting(appIds: Set<Int> = settingsStore.selectedHourBoostIds.value): Boolean = startMutex.withLock {
+    suspend fun startHourBoosting(
+        appIds: Set<Int> = settingsStore.selectedHourBoostIds.value,
+        customTitle: String? = null,
+    ): Boolean = startMutex.withLock {
         if (!gateway.isLoggedIn) {
             _events.tryEmit("Önce Steam hesabınıza giriş yapın.")
             return@withLock false
         }
         val clean = appIds.filter { it > 0 }.sorted().take(CardFarmPlanner.MAX_CONCURRENT_GAMES)
-        if (clean.isEmpty()) {
-            _events.tryEmit("Saat kasmak için en az 1 oyun seçin.")
+        val settings = settingsStore.settings.value
+        val effectiveCustom = (customTitle ?: settings.customHourBoostTitle).trim().takeIf { it.isNotEmpty() }?.take(128)
+        if (clean.isEmpty() && effectiveCustom == null) {
+            _events.tryEmit("Saat kasmak için en az 1 oyun seçin veya özel oyun adı girin.")
             return@withLock false
         }
         stateMutex.withLock {
             stopInternalLocked(clearSteamStatus = false, stopService = false)
-            val settings = settingsStore.settings.value
             requestedHourBoostIds = clean
+            requestedCustomTitle = effectiveCustom
             pausedByOtherSession = false
-            val blocked = settings.autoPauseOnOtherSession && gateway.isPlayingBlocked
+            val blocked = settings.autoPauseOnOtherSession && !settings.ignoreClientStatus && gateway.isPlayingBlocked
             if (blocked) {
                 pausedByOtherSession = true
+            }
+            val activeList = buildList {
+                if (effectiveCustom != null) {
+                    add(ActiveIdleGame(appId = 0, name = effectiveCustom))
+                }
+                addAll(mapActiveGames(clean))
             }
 
             _idlingStatus.value = IdlingStatus(
@@ -283,16 +302,21 @@ class IdlerCoordinator(
                 isActive = true,
                 isPaused = blocked,
                 pauseReason = if (blocked) "Başka cihazda oyun açık" else null,
-                activeGames = mapActiveGames(clean),
+                activeGames = activeList,
                 elapsedSeconds = 0L,
                 targetDurationMinutes = settings.targetDurationMinutes,
             )
             serviceController.startService()
             startTickerLocked()
             if (!blocked) {
-                sendGamesIfChangedLocked(clean)
+                sendGamesIfChangedLocked(clean, effectiveCustom)
             }
-            logBuffer.success("Saat kasma başladı: ${clean.size} oyun.")
+            val desc = if (effectiveCustom != null && clean.isEmpty()) {
+                "\"$effectiveCustom\""
+            } else {
+                "${clean.size} oyun" + if (effectiveCustom != null) " + özel başlık" else ""
+            }
+            logBuffer.success("Saat kasma başladı: $desc.")
             true
         }
     }
@@ -320,9 +344,24 @@ class IdlerCoordinator(
         }
     }
 
-    suspend fun pauseIdling(reason: String = "Kullanıcı duraklattı", byOtherSession: Boolean = false) {
+    suspend fun pauseIdling(
+        reason: String = "Kullanıcı duraklattı",
+        byOtherSession: Boolean = false,
+        resumeAfterSeconds: Long = 0L,
+    ) {
         stateMutex.withLock {
             pauseInternalLocked(reason = reason, byOtherSession = byOtherSession)
+            if (resumeAfterSeconds > 0L && _idlingStatus.value.isPaused) {
+                autoResumeJob?.cancel()
+                autoResumeJob = scope.launch {
+                    delay(resumeAfterSeconds.coerceAtMost(7L * 24 * 3600) * 1000L)
+                    stateMutex.withLock {
+                        if (_idlingStatus.value.isActive && _idlingStatus.value.isPaused && !gateway.isPlayingBlocked) {
+                            resumeInternalLocked()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -342,6 +381,7 @@ class IdlerCoordinator(
             gateway.setGamesPlayed(emptyList())
         }
         lastSentAppIds = emptyList()
+        lastSentCustomTitle = null
         _idlingStatus.value = current.copy(
             isPaused = true,
             pauseReason = reason,
@@ -370,7 +410,7 @@ class IdlerCoordinator(
         if (current.mode == IdlingMode.CARD_FARM) {
             replanCardFarmLocked(triggerSend = true)
         } else if (current.mode == IdlingMode.HOUR_BOOST) {
-            sendGamesIfChangedLocked(requestedHourBoostIds)
+            sendGamesIfChangedLocked(requestedHourBoostIds, requestedCustomTitle)
         }
         logBuffer.success("Oturum devam ettirildi.")
     }
@@ -400,8 +440,28 @@ class IdlerCoordinator(
         _idlingStatus.update { it.copy(isCheckingBadges = true) }
 
         try {
-            val activeIds = status.activeGames.map { it.appId }
+            val activeIds = status.activeGames.map { it.appId }.filter { it > 0 }
             val steamId = gateway.currentSteamId64
+            val settings = settingsStore.settings.value
+            val plan = currentPlan
+            if (plan?.usesFastCycleFlush == true && activeIds.size == 1 && !gateway.isPlayingBlocked) {
+                // Idle Master Extended fast-mode flush: brief stop -> batch pulse -> stop to prompt Steam's drop evaluator.
+                val flushBatch = _badges.value
+                    .filter { !it.isFoil && it.cardsRemaining > 0 && it.appId !in settingsStore.excludedCardIds.value }
+                    .map { it.appId }
+                    .take(CardFarmPlanner.MAX_CONCURRENT_GAMES)
+                if (flushBatch.size > 1) {
+                    val flushMs = settings.fastCycleFlushSeconds.coerceIn(2, 30) * 1000L
+                    logBuffer.info("Hızlı mod darbesi: ${flushBatch.size} oyun ${settings.fastCycleFlushSeconds} sn yenileniyor...")
+                    gateway.setGamesPlayed(emptyList())
+                    delay(1_000L)
+                    gateway.setGamesPlayed(flushBatch)
+                    delay(flushMs)
+                    gateway.setGamesPlayed(emptyList())
+                    stateMutex.withLock { lastSentAppIds = emptyList() }
+                    delay(1_000L)
+                }
+            }
             if (activeIds.size == 1 && steamId != null) {
                 val appId = activeIds.first()
                 when (val res = gateway.fetchSingleBadge(appId)) {
@@ -468,7 +528,7 @@ class IdlerCoordinator(
                 val settings = settingsStore.settings.value
                 val status = _idlingStatus.value
                 if (!status.isActive) return@withLock false
-                if (event.isBlocked && settings.autoPauseOnOtherSession) {
+                if (event.isBlocked && settings.autoPauseOnOtherSession && !settings.ignoreClientStatus) {
                     val label = if (event.playingAppId > 0) "Başka cihazda oyun açık (AppID ${event.playingAppId})" else "Başka cihazda oyun açık"
                     pauseInternalLocked(reason = label, byOtherSession = true)
                     false
@@ -517,12 +577,14 @@ class IdlerCoordinator(
         scope.launch {
             stateMutex.withLock {
                 lastSentAppIds = emptyList()
+                lastSentCustomTitle = null
                 val status = _idlingStatus.value
                 if (status.isRunningUnpaused && !gateway.isPlayingBlocked) {
-                    val ids = status.activeGames.map { it.appId }
-                    if (ids.isNotEmpty()) {
+                    val ids = status.activeGames.map { it.appId }.filter { it > 0 }
+                    val custom = if (status.mode == IdlingMode.HOUR_BOOST) requestedCustomTitle else null
+                    if (ids.isNotEmpty() || !custom.isNullOrBlank()) {
                         logBuffer.info("Bağlantı yenilendi, ${ids.size} aktif oyun Steam'e tekrar bildiriliyor...")
-                        sendGamesIfChangedLocked(ids)
+                        sendGamesIfChangedLocked(ids, custom)
                     }
                     if (status.mode == IdlingMode.CARD_FARM && cardLoopJob?.isActive != true) {
                         val plan = currentPlan ?: buildPlanLocked().also { currentPlan = it }
@@ -628,6 +690,9 @@ class IdlerCoordinator(
             thresholdHours = settings.cardDropThresholdHours,
             excludedAppIds = settingsStore.excludedCardIds.value,
             extraElapsedHours = extraHours,
+            priorityQueueAppIds = settingsStore.priorityQueueIds.value,
+            idlePriorityQueueOnly = settings.idlePriorityQueueOnly,
+            idleRefundableGames = settings.idleRefundableGames,
         )
     }
 
@@ -636,10 +701,38 @@ class IdlerCoordinator(
         currentPlan = plan
         if (plan.selectedAppIds.isEmpty()) {
             val dropped = _idlingStatus.value.cardStats.sessionCardsDropped
+            val settings = settingsStore.settings.value
+            val idleIds = settings.gamesPlayedWhileIdle.filter { it > 0 }.take(CardFarmPlanner.MAX_CONCURRENT_GAMES)
+            val idleCustom = settings.customGamePlayedWhileIdle.trim().takeIf { it.isNotEmpty() }
+            if (idleIds.isNotEmpty() || idleCustom != null) {
+                stopInternalLocked(clearSteamStatus = false, stopService = false)
+                requestedHourBoostIds = idleIds
+                requestedCustomTitle = idleCustom
+                val activeList = buildList {
+                    if (idleCustom != null) add(ActiveIdleGame(0, idleCustom))
+                    addAll(mapActiveGames(idleIds))
+                }
+                _idlingStatus.value = IdlingStatus(
+                    mode = IdlingMode.HOUR_BOOST,
+                    isActive = true,
+                    activeGames = activeList,
+                    cardStats = CardFarmStats(phase = FarmPhase.IDLE_WHILE_EMPTY),
+                )
+                serviceController.startService()
+                startTickerLocked()
+                sendGamesIfChangedLocked(idleIds, idleCustom)
+                val msg = "Kart düşürme tamamlandı ($dropped kart). Boşta oyunlara geçildi."
+                logBuffer.success(msg)
+                _events.tryEmit(msg)
+                return
+            }
             stopInternalLocked(clearSteamStatus = true, stopService = true)
             val msg = "Kart düşürme tamamlandı! Bu oturumda $dropped kart düştü."
             logBuffer.success(msg)
             _events.tryEmit(msg)
+            if (settings.shutdownOnFarmingFinished) {
+                onFarmingFinished?.invoke()
+            }
             return
         }
 
@@ -730,12 +823,17 @@ class IdlerCoordinator(
         }
     }
 
-    private suspend fun sendGamesIfChangedLocked(appIds: List<Int>) {
-        if (appIds == lastSentAppIds) return
+    private suspend fun sendGamesIfChangedLocked(appIds: List<Int>, customTitle: String? = null) {
+        val cleanCustom = customTitle?.trim()?.takeIf { it.isNotEmpty() }
+        if (appIds == lastSentAppIds && cleanCustom == lastSentCustomTitle) return
         if (!gateway.isLoggedIn) return
-        if (gateway.setGamesPlayed(appIds)) {
+        if (gateway.setGamesPlayedWithCustom(appIds, cleanCustom)) {
             lastSentAppIds = appIds
-            val names = mapActiveGames(appIds).take(3).joinToString(", ") { it.name }
+            lastSentCustomTitle = cleanCustom
+            val names = buildList {
+                if (cleanCustom != null) add("\"$cleanCustom\"")
+                addAll(mapActiveGames(appIds).take(3).map { it.name })
+            }.joinToString(", ")
             val suffix = if (appIds.size > 3) " (+${appIds.size - 3} oyun)" else ""
             logBuffer.info("Steam'e bildirildi: $names$suffix")
         } else if (!gateway.isPlayingBlocked) {
@@ -755,14 +853,26 @@ class IdlerCoordinator(
         pausedByOtherSession = false
         currentPlan = null
         requestedHourBoostIds = emptyList()
+        requestedCustomTitle = null
 
-        if (clearSteamStatus && gateway.isLoggedIn && !gateway.isPlayingBlocked && lastSentAppIds.isNotEmpty()) {
+        if (clearSteamStatus && gateway.isLoggedIn && !gateway.isPlayingBlocked && (lastSentAppIds.isNotEmpty() || lastSentCustomTitle != null)) {
             gateway.setGamesPlayed(emptyList())
         }
         lastSentAppIds = emptyList()
+        lastSentCustomTitle = null
         _idlingStatus.value = IdlingStatus()
         if (stopService) {
             serviceController.stopService()
+        }
+    }
+
+    fun updateOwnedGameHeaders(headersByAppId: Map<Int, String>) {
+        if (headersByAppId.isEmpty()) return
+        _ownedGames.update { list ->
+            list.map { g ->
+                val url = headersByAppId[g.appId]
+                if (url != null && g.headerUrl != url) g.copy(headerUrl = url) else g
+            }
         }
     }
 

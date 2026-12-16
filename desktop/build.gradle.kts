@@ -40,7 +40,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "SteamForge"
-            packageVersion = "1.2.0"
+            packageVersion = "2.0.0"
             description = "Steam trading card farming and hour boosting companion"
             vendor = "SteamForge"
             // Bundle all JDK modules so TLS (jdk.crypto.ec), Turkish locale data, BouncyCastle,
@@ -49,7 +49,7 @@ compose.desktop {
 
             windows {
                 packageName = "SteamForge"
-                msiPackageVersion = "1.2.0"
+                msiPackageVersion = "2.0.0"
                 menu = true
                 menuGroup = "SteamForge"
                 shortcut = true
@@ -61,7 +61,7 @@ compose.desktop {
 
             linux {
                 packageName = "steamforge"
-                debPackageVersion = "1.2.0"
+                debPackageVersion = "2.0.0"
                 menuGroup = "Game"
                 appCategory = "Game"
                 shortcut = true

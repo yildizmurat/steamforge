@@ -46,33 +46,47 @@ enum class IdlingMode {
 @Serializable
 enum class CardFarmStrategy(val label: String, val description: String) {
     SMART(
-        label = "Akıllı",
-        description = "Eşik üstü oyunları tek tek düşürür; eşik altı oyunları aynı anda ısıtır.",
+        label = "Akıllı (ASF Complex)",
+        description = "Eşik üstü oyunları tek tek düşürür; eşik altı oyunları 32'ye kadar toplu ısıtır (ArchiSteamFarm Complex algoritması).",
     ),
     SOLO(
-        label = "Tekli",
+        label = "Tekli (Simple)",
         description = "Her seferinde yalnızca 1 oyun çalıştırır (kart düşürmede en istikrarlı).",
     ),
     MULTI(
         label = "Çoklu",
         description = "Kartı kalan en fazla 32 oyunu aynı anda çalıştırır.",
     ),
+    FAST_CYCLE(
+        label = "Hızlı (Idle Master)",
+        description = "Seçili oyunu çalıştırır; kontrol öncesi kısa bir durdur + toplu başlat/durdur darbesiyle Steam kart düşürme kontrolünü tetikler.",
+    ),
 }
 
 @Serializable
 enum class CardSortOrder(val label: String) {
     PLAYTIME_DESC("En Çok Saat"),
+    PLAYTIME_ASC("En Az Saat"),
     CARDS_DESC("En Çok Kart"),
     CARDS_ASC("En Az Kart"),
     NAME_ASC("İsim (A-Z)"),
+    NAME_DESC("İsim (Z-A)"),
+    APP_ID_ASC("AppID (Artan)"),
+    APP_ID_DESC("AppID (Azalan)"),
+    BADGE_LEVEL_DESC("Rozet Seviyesi (↓)"),
+    BADGE_LEVEL_ASC("Rozet Seviyesi (↑)"),
+    RANDOM("Rastgele"),
+    UNORDERED("Sırasız (Steam)"),
 }
 
 enum class FarmPhase(val label: String) {
     IDLE("Beklemede"),
     DROPPING_SOLO("Kart Düşürülüyor (Tekli)"),
+    DROPPING_FAST_CYCLE("Hızlı Döngü (Kart Düşürme)"),
     WARMUP_SOLO("Süre Isıtılıyor (Tekli)"),
     WARMUP_MULTI("Toplu Süre Isıtılıyor"),
     MULTI_ALL("Çoklu Kart Düşürme"),
+    IDLE_WHILE_EMPTY("Boşta Oyunlar Çalışıyor"),
     COMPLETED("Tüm Kartlar Düşürüldü"),
 }
 
@@ -104,6 +118,7 @@ data class OwnedGame(
     val name: String,
     val playtimeMinutes: Int = 0,
     val isManual: Boolean = false,
+    val headerUrl: String? = null,
 ) {
     val playtimeHours: Double get() = playtimeMinutes / 60.0
 }
@@ -162,6 +177,16 @@ data class AppSettings(
     val cardSortOrder: CardSortOrder = CardSortOrder.PLAYTIME_DESC,
     val cardDropThresholdHours: Double = 2.0,
     val cardCheckIntervalMinutes: Int = 15,
+    val farmingDelayMinutes: Int = 0,
+    val idleRefundableGames: Boolean = true,
+    val idlePriorityQueueOnly: Boolean = false,
+    val autoFarmOnLogin: Boolean = false,
+    val shutdownOnFarmingFinished: Boolean = false,
+    val ignoreClientStatus: Boolean = false,
+    val fastCycleFlushSeconds: Int = 5,
+    val gamesPlayedWhileIdle: List<Int> = emptyList(),
+    val customGamePlayedWhileIdle: String = "",
+    val customHourBoostTitle: String = "",
     val personaPreference: PersonaPreference = PersonaPreference.ONLINE,
     val autoPauseOnOtherSession: Boolean = true,
     val autoResumeAfterOtherSession: Boolean = true,
@@ -170,6 +195,22 @@ data class AppSettings(
     val targetDurationMinutes: Int = 0, // 0 = unlimited
     val protocolPreference: ProtocolPreference = ProtocolPreference.AUTO,
     val rememberSession: Boolean = true,
+    val autoAcceptDonations: Boolean = false,
+    val autoUnpackBoosters: Boolean = false,
+    val autoStartBgr: Boolean = false,
+    // Wishlist & FX
+    val storeCountryCode: String = "TR",
+    val displayCurrency: String = "TRY",
+    val wishlistCheckIntervalMinutes: Int = 60,
+    val wishlistNotificationsEnabled: Boolean = true,
+    // Drops alerts optional key
+    val dropsAlertsApiKey: String = "",
+    // IPC & LAN / VPN
+    val ipcEnabled: Boolean = false,
+    val ipcBindHost: String = "127.0.0.1",
+    val ipcPort: Int = 1242,
+    val ipcNodeName: String = "",
+    val lanDiscoveryEnabled: Boolean = false,
 )
 
 @Serializable

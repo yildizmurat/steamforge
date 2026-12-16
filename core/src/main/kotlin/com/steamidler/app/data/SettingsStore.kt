@@ -3,6 +3,8 @@ package com.steamidler.app.data
 import com.steamidler.app.model.AppSettings
 import com.steamidler.app.model.OwnedGame
 import com.steamidler.app.model.PersonaPreference
+import com.steamidler.app.model.RemoteNodeConfig
+import com.steamidler.app.model.WishlistItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +33,15 @@ class SettingsStore(
     private val _manualGames = MutableStateFlow(readManualGames())
     val manualGames: StateFlow<List<OwnedGame>> = _manualGames.asStateFlow()
 
+    private val _priorityQueueIds = MutableStateFlow(readIntList(KEY_PRIORITY_QUEUE_IDS))
+    val priorityQueueIds: StateFlow<List<Int>> = _priorityQueueIds.asStateFlow()
+
+    private val _wishlistItems = MutableStateFlow(readWishlistItems())
+    val wishlistItems: StateFlow<List<WishlistItem>> = _wishlistItems.asStateFlow()
+
+    private val _remoteNodes = MutableStateFlow(readRemoteNodes())
+    val remoteNodes: StateFlow<List<RemoteNodeConfig>> = _remoteNodes.asStateFlow()
+
     @Synchronized
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         val updated = transform(_settings.value).let(::sanitizeSettings)
@@ -54,6 +65,57 @@ class SettingsStore(
         }
         _excludedCardIds.value = current
         storage.putString(KEY_EXCLUDED_CARD_IDS, json.encodeToString(current.toList()))
+    }
+
+    @Synchronized
+    fun setExcludedCardIds(ids: Set<Int>) {
+        val clean = ids.filter { it > 0 }.toSet()
+        _excludedCardIds.value = clean
+        storage.putString(KEY_EXCLUDED_CARD_IDS, json.encodeToString(clean.toList()))
+    }
+
+    @Synchronized
+    fun addPriorityQueueIds(ids: Collection<Int>) {
+        val updated = (_priorityQueueIds.value + ids.filter { it > 0 }).distinct()
+        _priorityQueueIds.value = updated
+        storage.putString(KEY_PRIORITY_QUEUE_IDS, json.encodeToString(updated))
+    }
+
+    @Synchronized
+    fun removePriorityQueueIds(ids: Collection<Int>) {
+        val removeSet = ids.toSet()
+        val updated = _priorityQueueIds.value.filterNot { it in removeSet }
+        _priorityQueueIds.value = updated
+        storage.putString(KEY_PRIORITY_QUEUE_IDS, json.encodeToString(updated))
+    }
+
+    @Synchronized
+    fun togglePriorityQueueId(appId: Int) {
+        if (appId <= 0) return
+        if (appId in _priorityQueueIds.value) {
+            removePriorityQueueIds(listOf(appId))
+        } else {
+            addPriorityQueueIds(listOf(appId))
+        }
+    }
+
+    @Synchronized
+    fun setPriorityQueueIds(ids: List<Int>) {
+        val clean = ids.filter { it > 0 }.distinct()
+        _priorityQueueIds.value = clean
+        storage.putString(KEY_PRIORITY_QUEUE_IDS, json.encodeToString(clean))
+    }
+
+    @Synchronized
+    fun setWishlistItems(items: List<WishlistItem>) {
+        _wishlistItems.value = items
+        storage.putString(KEY_WISHLIST_ITEMS, json.encodeToString(items))
+    }
+
+    @Synchronized
+    fun setRemoteNodes(nodes: List<RemoteNodeConfig>) {
+        _remoteNodes.value = nodes
+        storage.putString(KEY_REMOTE_NODES, json.encodeToString(nodes))
     }
 
     @Synchronized
@@ -125,6 +187,27 @@ class SettingsStore(
         }.getOrDefault(emptyList())
     }
 
+    private fun readIntList(key: String): List<Int> {
+        val raw = storage.getString(key) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<Int>>(raw).filter { it > 0 }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun readWishlistItems(): List<WishlistItem> {
+        val raw = storage.getString(KEY_WISHLIST_ITEMS) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<WishlistItem>>(raw).filter { it.appId > 0 }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun readRemoteNodes(): List<RemoteNodeConfig> {
+        val raw = storage.getString(KEY_REMOTE_NODES) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<RemoteNodeConfig>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
     private fun sanitizeSettings(s: AppSettings): AppSettings {
         return s.copy(
             cardDropThresholdHours = if (s.cardDropThresholdHours.isFinite()) {
@@ -133,7 +216,17 @@ class SettingsStore(
                 2.0
             },
             cardCheckIntervalMinutes = s.cardCheckIntervalMinutes.coerceIn(1, 120),
+            farmingDelayMinutes = s.farmingDelayMinutes.coerceIn(0, 120),
+            fastCycleFlushSeconds = s.fastCycleFlushSeconds.coerceIn(2, 30),
+            gamesPlayedWhileIdle = s.gamesPlayedWhileIdle.filter { it > 0 }.distinct().take(32),
+            customGamePlayedWhileIdle = s.customGamePlayedWhileIdle.take(128),
+            customHourBoostTitle = s.customHourBoostTitle.take(128),
             targetDurationMinutes = s.targetDurationMinutes.coerceIn(0, 7 * 24 * 60),
+            storeCountryCode = s.storeCountryCode.trim().uppercase(Locale.ROOT).take(2).ifBlank { "TR" },
+            displayCurrency = s.displayCurrency.trim().uppercase(Locale.ROOT).take(3).ifBlank { "TRY" },
+            wishlistCheckIntervalMinutes = s.wishlistCheckIntervalMinutes.coerceIn(5, 24 * 60),
+            ipcPort = s.ipcPort.coerceIn(1024, 65535),
+            ipcBindHost = s.ipcBindHost.trim().ifBlank { "127.0.0.1" },
         )
     }
 
@@ -142,7 +235,10 @@ class SettingsStore(
         private const val KEY_SETTINGS = "app_settings_v1"
         private const val KEY_SELECTED_BOOST_IDS = "selected_boost_ids_v1"
         private const val KEY_EXCLUDED_CARD_IDS = "excluded_card_ids_v1"
+        private const val KEY_PRIORITY_QUEUE_IDS = "priority_queue_ids_v1"
         private const val KEY_MANUAL_GAMES = "manual_games_v1"
+        private const val KEY_WISHLIST_ITEMS = "wishlist_items_v1"
+        private const val KEY_REMOTE_NODES = "remote_nodes_v1"
         private const val KEY_LOGIN_ID = "client_login_id_v1"
         private const val KEY_MIGRATED_PERSONA_V2 = "migrated_persona_online_v2"
     }

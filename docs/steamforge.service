@@ -1,0 +1,16 @@
+[Unit]
+Description=SteamForge Headless Steam Companion
+After=network-online.target zerotier-one.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/steamforge
+Environment=STEAMFORGE_IPC_PASSWORD=CHANGE_ME_STRONG_PASSWORD
+ExecStart=/opt/steamforge/bin/steamforge --headless --ipc-host=0.0.0.0 --ipc-port=1242 --lan-discovery
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

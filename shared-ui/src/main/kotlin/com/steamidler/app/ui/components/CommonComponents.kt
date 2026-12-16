@@ -150,10 +150,11 @@ fun GameHeaderThumbnail(
     modifier: Modifier = Modifier,
     width: Dp = 84.dp,
     height: Dp = 40.dp,
+    customUrl: String? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
     SubcomposeAsyncImage(
-        model = Formatters.steamHeaderUrl(appId),
+        model = customUrl?.takeIf { it.isNotBlank() } ?: Formatters.steamHeaderUrl(appId),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier

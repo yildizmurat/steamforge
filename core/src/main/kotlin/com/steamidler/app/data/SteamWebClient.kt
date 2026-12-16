@@ -43,7 +43,7 @@ class SteamWebClient(
     private val interPageDelayMs: Long = 250L,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val sessionId: String = generateSessionId()
+    val sessionId: String = generateSessionId()
 
     suspend fun fetchAllBadges(
         steamId64: Long,
@@ -216,10 +216,10 @@ class SteamWebClient(
         return FetchOutcome.Failure("Steam rozet sayfasına erişilemedi.")
     }
 
-    private fun executeGet(url: String, steamId64: Long, accessToken: String, encodePipes: Boolean): HttpTextResponse {
+    fun buildCommunityCookieHeader(steamId64: Long, accessToken: String, encodePipes: Boolean = true): String {
         val sep = if (encodePipes) "%7C%7C" else "||"
         val tzOffsetSec = ZonedDateTime.now().offset.totalSeconds
-        val cookieHeader = buildString {
+        return buildString {
             append("steamLoginSecure=").append(steamId64).append(sep).append(accessToken)
             append("; sessionid=").append(sessionId)
             append("; Steam_Language=english")
@@ -228,6 +228,10 @@ class SteamWebClient(
             append("; wants_mature_content=1")
             append("; lastagecheckage=1-0-1990")
         }
+    }
+
+    private fun executeGet(url: String, steamId64: Long, accessToken: String, encodePipes: Boolean): HttpTextResponse {
+        val cookieHeader = buildCommunityCookieHeader(steamId64, accessToken, encodePipes)
         val request = Request.Builder()
             .url(url)
             .header("Cookie", cookieHeader)

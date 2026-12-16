@@ -85,9 +85,16 @@ fun CardFarmScreen(
         val list = badges.filter { !it.isFoil && it.cardsRemaining > 0 }
         when (settings.cardSortOrder) {
             CardSortOrder.PLAYTIME_DESC -> list.sortedWith(compareByDescending<BadgeInfo> { it.playtimeHours }.thenByDescending { it.cardsRemaining })
+            CardSortOrder.PLAYTIME_ASC -> list.sortedWith(compareBy<BadgeInfo> { it.playtimeHours }.thenByDescending { it.cardsRemaining })
             CardSortOrder.CARDS_DESC -> list.sortedWith(compareByDescending<BadgeInfo> { it.cardsRemaining }.thenByDescending { it.playtimeHours })
             CardSortOrder.CARDS_ASC -> list.sortedWith(compareBy<BadgeInfo> { it.cardsRemaining }.thenByDescending { it.playtimeHours })
             CardSortOrder.NAME_ASC -> list.sortedBy { it.name.lowercase(Locale.ROOT) }
+            CardSortOrder.NAME_DESC -> list.sortedByDescending { it.name.lowercase(Locale.ROOT) }
+            CardSortOrder.APP_ID_ASC -> list.sortedBy { it.appId }
+            CardSortOrder.APP_ID_DESC -> list.sortedByDescending { it.appId }
+            CardSortOrder.BADGE_LEVEL_DESC -> list.sortedByDescending { it.level }
+            CardSortOrder.BADGE_LEVEL_ASC -> list.sortedBy { it.level }
+            CardSortOrder.RANDOM, CardSortOrder.UNORDERED -> list
         }
     }
 

@@ -18,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.steamidler.app.ui.MainViewModel
 import com.steamidler.app.ui.SteamForgeRoot
 import com.steamidler.app.ui.theme.SteamColors
@@ -52,6 +53,20 @@ class MainActivity : ComponentActivity() {
                             true
                         } else {
                             false
+                        }
+                    },
+                    onOpenUrl = { rawUrl ->
+                        val clean = rawUrl.trim()
+                        if (clean.startsWith("https://") || clean.startsWith("http://")) {
+                            runCatching {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, clean.toUri()).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    },
+                                )
+                            }.onFailure {
+                                viewModel.controller.showMessage("Bağlantı tarayıcıda açılamadı.")
+                            }
                         }
                     },
                     onOpenBatterySettings = {

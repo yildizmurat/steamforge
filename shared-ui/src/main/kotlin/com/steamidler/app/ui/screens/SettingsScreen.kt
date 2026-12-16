@@ -55,6 +55,15 @@ fun SettingsScreen(
     onAutoReconnectChange: (Boolean) -> Unit,
     onWakeLockChange: (Boolean) -> Unit,
     onProtocolChange: (ProtocolPreference) -> Unit,
+    onIdleRefundableChange: (Boolean) -> Unit = {},
+    onPriorityOnlyChange: (Boolean) -> Unit = {},
+    onAutoFarmOnLoginChange: (Boolean) -> Unit = {},
+    onShutdownOnFinishChange: (Boolean) -> Unit = {},
+    onIgnoreClientStatusChange: (Boolean) -> Unit = {},
+    onGamesWhileIdleChange: (String) -> Unit = {},
+    onCustomGameWhileIdleChange: (String) -> Unit = {},
+    onCustomHourBoostTitleChange: (String) -> Unit = {},
+    onDropsApiKeyChange: (String) -> Unit = {},
     onClearSavedSession: () -> Unit,
     onOpenBatterySettings: (() -> Unit)?,
     onLogout: (Boolean) -> Unit,
@@ -183,6 +192,82 @@ fun SettingsScreen(
                         Text("Pil Optimizasyonu Ayarlarını Aç")
                     }
                 }
+            }
+        }
+
+        item {
+            SettingsSectionCard(title = "Gelişmiş ASF & Idle Master Ayarları") {
+                SwitchRow(
+                    title = "2 saat altı (iade edilebilir) oyunları da kas",
+                    subtitle = "Kapalıysa yalnızca 2 saat üzerindeki oyunlar kart için çalıştırılır.",
+                    checked = settings.idleRefundableGames,
+                    onCheckedChange = onIdleRefundableChange,
+                )
+                SwitchRow(
+                    title = "Yalnızca öncelik kuyruğunu kas",
+                    subtitle = "ASF IdlePriorityQueueOnly: !iqadd ile eklenen oyunları hedefler.",
+                    checked = settings.idlePriorityQueueOnly,
+                    onCheckedChange = onPriorityOnlyChange,
+                )
+                SwitchRow(
+                    title = "Girişte kart düşürmeyi otomatik başlat",
+                    subtitle = "Steam oturumu açıldığında kart hakkı varsa otomatik başlar.",
+                    checked = settings.autoFarmOnLogin,
+                    onCheckedChange = onAutoFarmOnLoginChange,
+                )
+                SwitchRow(
+                    title = "Kartlar bitince uygulamayı kapat",
+                    subtitle = "ASF ShutdownOnFarmingFinished (masaüstü/başsız mod için).",
+                    checked = settings.shutdownOnFarmingFinished,
+                    onCheckedChange = onShutdownOnFinishChange,
+                )
+                SwitchRow(
+                    title = "Diğer istemci oyun durumunu yoksay",
+                    subtitle = "Idle Master Extended IgnoreClientStatus (dikkatli kullanın).",
+                    checked = settings.ignoreClientStatus,
+                    onCheckedChange = onIgnoreClientStatusChange,
+                )
+                var idleIdsText by remember(settings.gamesPlayedWhileIdle) {
+                    mutableStateOf(settings.gamesPlayedWhileIdle.joinToString(", "))
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = idleIdsText,
+                    onValueChange = { idleIdsText = it; onGamesWhileIdleChange(it) },
+                    label = { Text("Boşta çalıştırılacak AppID'ler (GamesPlayedWhileIdle)") },
+                    placeholder = { Text("730, 570 (kartlar bitince otomatik geçer)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                var idleCustomText by remember(settings.customGamePlayedWhileIdle) {
+                    mutableStateOf(settings.customGamePlayedWhileIdle)
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = idleCustomText,
+                    onValueChange = { idleCustomText = it; onCustomGameWhileIdleChange(it) },
+                    label = { Text("Boşta özel oyun başlığı (CustomGamePlayedWhileIdle)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                var boostCustomText by remember(settings.customHourBoostTitle) {
+                    mutableStateOf(settings.customHourBoostTitle)
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = boostCustomText,
+                    onValueChange = { boostCustomText = it; onCustomHourBoostTitleChange(it) },
+                    label = { Text("Saat kasma özel oyun başlığı (opsiyonel)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                var dropsKeyText by remember(settings.dropsAlertsApiKey) {
+                    mutableStateOf(settings.dropsAlertsApiKey)
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = dropsKeyText,
+                    onValueChange = { dropsKeyText = it; onDropsApiKeyChange(it) },
+                    label = { Text("DropsAlerts API Anahtarı (opsiyonel, 1 dk limit)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 

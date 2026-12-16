@@ -58,6 +58,33 @@ class SecureTokenStore(
         storage.remove(KEY_SAVED_SESSION)
     }
 
+    @Synchronized
+    fun saveEncryptedString(key: String, value: String): Boolean {
+        return runCatching {
+            if (value.isEmpty()) {
+                storage.remove(key)
+            } else {
+                storage.putString(key, cipher.encrypt(value))
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
+    fun loadEncryptedString(key: String): String? {
+        val raw = storage.getString(key) ?: return null
+        val dec = cipher.decrypt(raw)
+        if (dec == null) {
+            storage.remove(key)
+        }
+        return dec
+    }
+
+    @Synchronized
+    fun removeEncrypted(key: String) {
+        storage.remove(key)
+    }
+
     companion object {
         const val PREFS_NAME = "steam_idler_secure_session"
         private const val KEY_SAVED_SESSION = "enc_session_v1"

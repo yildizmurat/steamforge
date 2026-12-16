@@ -12,22 +12,28 @@ import com.steamidler.app.data.SettingsStore
 import com.steamidler.app.data.SingleBadgeFetchResult
 import com.steamidler.app.data.SteamWebClient
 import com.steamidler.app.model.AuthState
+import com.steamidler.app.model.BgrKeyStatus
 import com.steamidler.app.model.ConfirmedPlayingGame
 import com.steamidler.app.model.ConnectionState
+import com.steamidler.app.model.GameAchievementsData
 import com.steamidler.app.model.GuardCodeType
+import com.steamidler.app.model.KeyRedeemResult
 import com.steamidler.app.model.OwnedGame
 import com.steamidler.app.model.PersonaPreference
 import com.steamidler.app.model.ProtocolPreference
 import com.steamidler.app.model.SavedSession
+import com.steamidler.app.model.WalletInfo
 import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
 import `in`.dragonbra.javasteam.enums.EClientPersonaStateFlag
 import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EOSType
 import `in`.dragonbra.javasteam.enums.EPersonaState
+import `in`.dragonbra.javasteam.enums.EPurchaseResultDetail
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.networking.steam3.ProtocolTypes
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesAuthSteamclient.EAuthSessionGuardType
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver.CMsgClientGamesPlayed
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver2.CMsgClientRegisterKey
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesPlayerSteamclient.CPlayer_GetOwnedGames_Request
 import `in`.dragonbra.javasteam.rpc.service.Player
 import `in`.dragonbra.javasteam.steam.authentication.AuthPollResult
@@ -37,6 +43,8 @@ import `in`.dragonbra.javasteam.steam.authentication.AuthenticationException
 import `in`.dragonbra.javasteam.steam.authentication.CredentialsAuthSession
 import `in`.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged
 import `in`.dragonbra.javasteam.steam.authentication.QrAuthSession
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.callback.PurchaseResponseCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamfriends.SteamFriends
 import `in`.dragonbra.javasteam.steam.handlers.steamfriends.callback.PersonaStateCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamnotifications.SteamNotifications
@@ -50,6 +58,8 @@ import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.AccountInfoCal
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.PlayingSessionStateCallback
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.WalletInfoCallback
+import `in`.dragonbra.javasteam.steam.handlers.steamuserstats.SteamUserStats
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
@@ -97,6 +107,7 @@ class SteamSessionManager(
     private val logBuffer: LogBuffer,
     private val deviceName: String = AppInfo.NAME,
     private val clientOsType: EOSType = EOSType.LinuxUnknown,
+    private val autoGuardCodeProvider: (() -> String?)? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : SteamGateway {
 
@@ -127,6 +138,9 @@ class SteamSessionManager(
 
     private val _confirmedPlayingGame = MutableStateFlow<ConfirmedPlayingGame?>(null)
     val confirmedPlayingGame: StateFlow<ConfirmedPlayingGame?> = _confirmedPlayingGame.asStateFlow()
+
+    private val _walletInfo = MutableStateFlow(WalletInfo())
+    val walletInfo: StateFlow<WalletInfo> = _walletInfo.asStateFlow()
 
     private val _newItemEvents = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     val newItemEvents: SharedFlow<Int> = _newItemEvents.asSharedFlow()
@@ -162,6 +176,12 @@ class SteamSessionManager(
     private var steamFriends: SteamFriends? = null
     @Volatile
     private var steamNotifications: SteamNotifications? = null
+    @Volatile
+    private var steamApps: SteamApps? = null
+    @Volatile
+    private var steamUserStats: SteamUserStats? = null
+    @Volatile
+    private var statsHandler: SteamForgeStatsHandler? = null
     @Volatile
     private var playerService: Player? = null
     @Volatile
@@ -202,6 +222,9 @@ class SteamSessionManager(
 
     private val pendingDeviceConfirmation = AtomicReference<CompletableFuture<Boolean>?>(null)
     private val pendingGuardCode = AtomicReference<CompletableFuture<String>?>(null)
+    private val pendingPurchase = AtomicReference<CompletableFuture<PurchaseResponseCallback>?>(null)
+    private val pendingStoreStats = ConcurrentHashMap<Long, CompletableFuture<StoreUserStatsCallback>>()
+    private val redeemMutex = Mutex()
     private val knownGameNames = ConcurrentHashMap<Int, String>()
     @Volatile
     private var lastRequestedAppIds: Set<Int> = emptySet()
@@ -423,6 +446,7 @@ class SteamSessionManager(
         knownGameNames.clear()
         _playingBlocked.value = PlayingBlockedEvent(false, 0)
         _confirmedPlayingGame.value = null
+        _walletInfo.value = WalletInfo()
         _connectionState.value = ConnectionState.DISCONNECTED
         _authState.value = AuthState.LoggedOut
         if (handles != null) {
@@ -450,11 +474,16 @@ class SteamSessionManager(
         }
     }
 
-    override suspend fun setGamesPlayed(appIds: List<Int>): Boolean = withContext(sendDispatcher) {
+    override suspend fun setGamesPlayed(appIds: List<Int>): Boolean =
+        setGamesPlayedWithCustom(appIds, customGameName = null)
+
+    override suspend fun setGamesPlayedWithCustom(appIds: List<Int>, customGameName: String?): Boolean = withContext(sendDispatcher) {
         val client = steamClient ?: return@withContext false
         if (!isLoggedIn || !client.isConnected) return@withContext false
-        val capped = appIds.distinct().filter { it > 0 }.take(CardFarmPlanner.MAX_CONCURRENT_GAMES)
-        if (capped.isNotEmpty() && isPlayingBlocked) {
+        val trimmedCustom = customGameName?.trim()?.takeIf { it.isNotEmpty() }?.take(128)
+        val maxReal = if (trimmedCustom != null) CardFarmPlanner.MAX_CONCURRENT_GAMES - 1 else CardFarmPlanner.MAX_CONCURRENT_GAMES
+        val capped = appIds.distinct().filter { it > 0 }.take(maxReal)
+        if ((capped.isNotEmpty() || trimmedCustom != null) && isPlayingBlocked) {
             logBuffer.warn("Başka cihazda oyun açık olduğu için oyun listesi gönderilmedi.")
             return@withContext false
         }
@@ -465,6 +494,11 @@ class SteamSessionManager(
                 EMsg.ClientGamesPlayedWithDataBlob,
             )
             msg.body.clientOsType = clientOsType.code()
+            if (trimmedCustom != null) {
+                msg.body.addGamesPlayedBuilder()
+                    .setGameId(NON_STEAM_CUSTOM_GAME_ID)
+                    .setGameExtraInfo(trimmedCustom)
+            }
             for (appId in capped) {
                 msg.body.addGamesPlayedBuilder()
                     .setGameId(GameID(appId.toLong()).convertToUInt64())
@@ -543,6 +577,156 @@ class SteamSessionManager(
 
     override suspend fun fetchStoreAppName(appId: Int): String? {
         return webClient.fetchStoreAppName(appId)
+    }
+
+    override suspend fun getWebAccessToken(forceRefresh: Boolean): String? {
+        return ensureValidWebAccessToken(forceRefresh)
+    }
+
+    override suspend fun setPersonaName(newName: String): Boolean = withContext(sendDispatcher) {
+        val friends = steamFriends ?: return@withContext false
+        val trimmed = newName.trim().take(32)
+        if (!isLoggedIn || trimmed.isEmpty()) return@withContext false
+        runCatching {
+            friends.setPersonaName(trimmed)
+            logBuffer.info("Profil adı güncelleme isteği gönderildi: $trimmed")
+            true
+        }.getOrDefault(false)
+    }
+
+    override suspend fun requestFreeLicenses(appIds: List<Int>): FreeLicenseResult {
+        val apps = steamApps ?: return FreeLicenseResult(false, message = "SteamApps hazır değil.")
+        val clean = appIds.filter { it > 0 }.distinct().take(50)
+        if (!isLoggedIn || clean.isEmpty()) {
+            return FreeLicenseResult(false, message = "Geçerli AppID girilmedi veya oturum kapalı.")
+        }
+        return runCatching {
+            val cb = withTimeout(20_000L) {
+                apps.requestFreeLicense(clean).toFuture().await()
+            }
+            if (cb.result == EResult.OK) {
+                logBuffer.success("Ücretsiz lisans eklendi: ${cb.grantedApps.size} oyun, ${cb.grantedPackages.size} paket.")
+                FreeLicenseResult(
+                    success = true,
+                    grantedApps = cb.grantedApps,
+                    grantedPackages = cb.grantedPackages,
+                    message = "Eklendi: ${cb.grantedApps.size} uygulama, ${cb.grantedPackages.size} paket.",
+                )
+            } else {
+                FreeLicenseResult(false, message = SteamErrorMapper.mapResult(cb.result))
+            }
+        }.getOrElse { FreeLicenseResult(false, message = SteamErrorMapper.mapThrowable(it)) }
+    }
+
+    override suspend fun redeemCdKey(key: String): KeyRedeemResult = redeemMutex.withLock {
+        val cleaned = key.trim().uppercase(Locale.ROOT)
+        val client = steamClient
+        if (client == null || !isLoggedIn || !client.isConnected) {
+            return KeyRedeemResult(cleaned, false, BgrKeyStatus.UNUSED, "Oturum bağlı değil.")
+        }
+        if (cleaned.length < 10) {
+            return KeyRedeemResult(cleaned, false, BgrKeyStatus.INVALID, "Anahtar formatı geçersiz.")
+        }
+        val future = CompletableFuture<PurchaseResponseCallback>()
+        pendingPurchase.getAndSet(future)?.cancel(true)
+        return try {
+            withContext(sendDispatcher) {
+                val msg = ClientMsgProtobuf<CMsgClientRegisterKey.Builder>(
+                    CMsgClientRegisterKey::class.java,
+                    EMsg.ClientRegisterKey,
+                )
+                msg.body.key = cleaned
+                client.send(msg)
+            }
+            val cb = withTimeout(25_000L) { future.await() }
+            val detail = cb.purchaseResultDetail
+            val grantedNames = runCatching {
+                val items = cb.purchaseReceiptInfo.children.firstOrNull { it.name.equals("lineitems", true) }
+                items?.children?.mapNotNull { li ->
+                    li.children.firstOrNull { it.name.equals("ItemDescription", true) }?.value
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+            val (ok, status, label, rateLimited) = when (detail) {
+                EPurchaseResultDetail.NoDetail -> {
+                    if (cb.result == EResult.OK) {
+                        Quad(true, BgrKeyStatus.USED, "Etkinleştirildi", false)
+                    } else {
+                        Quad(false, BgrKeyStatus.INVALID, cb.result.name, false)
+                    }
+                }
+                EPurchaseResultDetail.DuplicateActivationCode -> Quad(false, BgrKeyStatus.DUPLICATE, "Başka hesapta kullanılmış", false)
+                EPurchaseResultDetail.BadActivationCode -> Quad(false, BgrKeyStatus.INVALID, "Geçersiz anahtar", false)
+                EPurchaseResultDetail.AlreadyPurchased,
+                EPurchaseResultDetail.DoesNotOwnRequiredApp,
+                -> Quad(false, BgrKeyStatus.ALREADY_OWNED, detail.name, false)
+                EPurchaseResultDetail.RateLimited -> Quad(false, BgrKeyStatus.UNUSED, "Steam hız sınırı (sonra tekrar deneyin)", true)
+                else -> Quad(cb.result == EResult.OK, if (cb.result == EResult.OK) BgrKeyStatus.USED else BgrKeyStatus.INVALID, detail?.name ?: cb.result.name, false)
+            }
+            KeyRedeemResult(cleaned, ok, status, label, grantedNames, rateLimited)
+        } catch (t: Throwable) {
+            KeyRedeemResult(cleaned, false, BgrKeyStatus.UNUSED, SteamErrorMapper.mapThrowable(t))
+        } finally {
+            pendingPurchase.compareAndSet(future, null)
+        }
+    }
+
+    override suspend fun fetchGameAchievements(appId: Int, gameName: String): Result<GameAchievementsData> {
+        val statsApi = steamUserStats ?: return Result.failure(IllegalStateException("SteamUserStats hazır değil."))
+        val steamId = activeSteamId64 ?: return Result.failure(IllegalStateException("Oturum açık değil."))
+        if (!isLoggedIn) return Result.failure(IllegalStateException("Steam bağlantısı yok."))
+        return runCatching {
+            val cb = withTimeout(25_000L) {
+                statsApi.getUserStats(appId, SteamID(steamId)).toFuture().await()
+            }
+            if (cb.result != EResult.OK) {
+                error("Başarımlar alınamadı: ${SteamErrorMapper.mapResult(cb.result)}")
+            }
+            val rawStats = cb.stats.map { RawUserStat(it.statId, it.statValue) }
+            val rawBlocks = cb.achievementBlocks.map { RawAchievementBlock(it.achievementId, it.unlockTime) }
+            AchievementSchemaParser.parse(
+                appId = appId,
+                gameName = gameName.ifBlank { knownGameNames[appId] ?: "App $appId" },
+                crcStats = cb.crcStats,
+                schemaRoot = cb.schemaKeyValues,
+                rawStats = rawStats,
+                rawBlocks = rawBlocks,
+                preferredLanguage = "turkish",
+            )
+        }
+    }
+
+    override suspend fun storeGameStats(
+        appId: Int,
+        crcStats: Int,
+        statsToStore: Map<Int, Int>,
+        explicitReset: Boolean,
+    ): Result<String> {
+        val handler = statsHandler ?: return Result.failure(IllegalStateException("İstatistik yöneticisi hazır değil."))
+        val steamId = activeSteamId64 ?: return Result.failure(IllegalStateException("Oturum açık değil."))
+        if (!isLoggedIn) return Result.failure(IllegalStateException("Steam bağlantısı yok."))
+        if (!explicitReset && statsToStore.isEmpty()) return Result.success("Değişiklik yok.")
+        val future = CompletableFuture<StoreUserStatsCallback>()
+        var jobKey = 0L
+        return try {
+            jobKey = withContext(sendDispatcher) {
+                val jobId = handler.sendStoreUserStats2(appId, steamId, crcStats, statsToStore, explicitReset)
+                val key = jobId.value
+                pendingStoreStats[key] = future
+                key
+            }
+            val cb = withTimeout(20_000L) { future.await() }
+            if (cb.result == EResult.OK) {
+                val note = if (cb.failedCount > 0) " (${cb.failedCount} korumalı/geçersiz alan Steam tarafından atlandı)" else ""
+                logBuffer.success("Başarımlar/istatistikler kaydedildi (App $appId)$note.")
+                Result.success("Kaydedildi$note.")
+            } else {
+                Result.failure(IllegalStateException("Steam kaydetmeyi reddetti: ${cb.result.name}"))
+            }
+        } catch (t: Throwable) {
+            Result.failure(IllegalStateException(SteamErrorMapper.mapThrowable(t)))
+        } finally {
+            if (jobKey != 0L) pendingStoreStats.remove(jobKey)
+        }
     }
 
     private suspend fun ensureValidWebAccessToken(forceRefresh: Boolean): String? = tokenRefreshMutex.withLock {
@@ -639,6 +823,9 @@ class SteamSessionManager(
         val user = client.getHandler(SteamUser::class.java)
         val friends = client.getHandler(SteamFriends::class.java)
         val notifications = client.getHandler(SteamNotifications::class.java)
+        val apps = client.getHandler(SteamApps::class.java)
+        val userStats = client.getHandler(SteamUserStats::class.java)
+        val customStats = SteamForgeStatsHandler().also { client.addHandler(it) }
         val unified = client.getHandler(SteamUnifiedMessages::class.java)
         val player = unified?.createService(Player::class.java)
 
@@ -670,6 +857,26 @@ class SteamSessionManager(
             manager.subscribe(UserNotificationsCallback::class.java) { cb ->
                 if (clientGeneration.get() == gen) onUserNotifications(cb)
             },
+            manager.subscribe(WalletInfoCallback::class.java) { cb ->
+                if (clientGeneration.get() == gen) {
+                    _walletInfo.value = WalletInfo(
+                        hasWallet = cb.isHasWallet,
+                        currencyCode = cb.currency?.name ?: "USD",
+                        balanceCents = cb.longBalance,
+                        delayedCents = cb.longBalanceDelayed,
+                    )
+                }
+            },
+            manager.subscribe(PurchaseResponseCallback::class.java) { cb ->
+                if (clientGeneration.get() == gen) {
+                    pendingPurchase.getAndSet(null)?.complete(cb)
+                }
+            },
+            manager.subscribe(StoreUserStatsCallback::class.java) { cb ->
+                if (clientGeneration.get() == gen) {
+                    pendingStoreStats.remove(cb.jobID.value)?.complete(cb)
+                }
+            },
         )
 
         val runningFlag = AtomicBoolean(true)
@@ -700,6 +907,9 @@ class SteamSessionManager(
             steamUser = user
             steamFriends = friends
             steamNotifications = notifications
+            steamApps = apps
+            steamUserStats = userStats
+            statsHandler = customStats
             playerService = player
             subscriptions = subs
             callbackLoopRunning = runningFlag
@@ -745,6 +955,9 @@ class SteamSessionManager(
             steamUser = null
             steamFriends = null
             steamNotifications = null
+            steamApps = null
+            steamUserStats = null
+            statsHandler = null
             playerService = null
             subscriptions = emptyList()
             callbackThread = null
@@ -942,7 +1155,8 @@ class SteamSessionManager(
                 val expectedMismatch = if (isEmail) EResult.InvalidLoginAuthCode else EResult.TwoFactorCodeMismatch
                 var previousIncorrect = false
                 while (authScope.isActive && clientGeneration.get() == gen && !userInitiatedDisconnect) {
-                    val code = requestGuardCode(codeType, chosen.associatedMessage, previousIncorrect)
+                    val autoCode = if (!isEmail && !previousIncorrect) autoGuardCodeProvider?.invoke() else null
+                    val code = autoCode ?: requestGuardCode(codeType, chosen.associatedMessage, previousIncorrect)
                     waitForClientConnected(client, gen, authScope)
                     try {
                         session.sendSteamGuardCode(code, chosen.confirmationType, authScope).await()
@@ -1359,8 +1573,12 @@ class SteamSessionManager(
         pendingGuardCode.getAndSet(null)?.cancel(true)
     }
 
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
     companion object {
         private const val AUTH_POLL_TIMEOUT_MS = 5 * 60_000L
         private const val ITEM_NOTIFICATION_TYPE = 4
+        // Standard SteamKit2 / ASF non-Steam shortcut GameID used with game_extra_info.
+        private val NON_STEAM_CUSTOM_GAME_ID = 15190414816125648896UL.toLong()
     }
 }
