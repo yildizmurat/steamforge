@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Steam Idler</string>
+    <string name="notification_channel_name">Steam Idler Oturumu</string>
+    <string name="notification_channel_desc">Aktif kart düşürme ve saat kasma durumunu gösterir.</string>
+</resources>
