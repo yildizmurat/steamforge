@@ -1,0 +1,1 @@
+**SteamForge v3.0.0** · .NET 10 LTS · SteamKit2 3.5.0 · Avalonia UI 12.2.2 · [GitHub](https://github.com/yildizmurat/steamforge) · [Releases](https://github.com/yildizmurat/steamforge/releases) · [Home](Home) · [Ana Sayfa (TR)](Home-TR)
