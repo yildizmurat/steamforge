@@ -29,7 +29,7 @@ class JavaSteamIntegrationTest {
         assertEquals("BC", CryptoHelper.SEC_PROV)
         val key = CryptoHelper.generateRandomBlock(32)
         val hmacSecret = key.copyOfRange(0, 16)
-        val plaintext = "SteamIdler crypto verification payload".toByteArray(StandardCharsets.UTF_8)
+        val plaintext = "SteamForge crypto verification payload".toByteArray(StandardCharsets.UTF_8)
 
         val encrypted = CryptoHelper.symmetricEncryptWithHMACIV(plaintext, key, hmacSecret)
         val decrypted = CryptoHelper.symmetricDecryptHMACIV(encrypted, key, hmacSecret)

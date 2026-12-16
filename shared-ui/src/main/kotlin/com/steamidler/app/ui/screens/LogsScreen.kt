@@ -1,7 +1,5 @@
 package com.steamidler.app.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.steamidler.app.core.Formatters
@@ -44,9 +41,9 @@ import com.steamidler.app.ui.theme.SteamColors
 fun LogsScreen(
     logs: List<LogEntry>,
     onClear: () -> Unit,
+    onCopyText: (String) -> Boolean,
     onCopied: () -> Unit,
 ) {
-    val context = LocalContext.current
     var selectedFilter by remember { mutableStateOf<LogLevel?>(null) }
 
     val filtered = remember(logs, selectedFilter) {
@@ -84,9 +81,7 @@ fun LogsScreen(
                         val text = filtered.joinToString("\n") {
                             "[${Formatters.formatTimestamp(it.timestampMs)}] [${it.level.tag}] ${it.message}"
                         }
-                        val cm = context.getSystemService(ClipboardManager::class.java)
-                        if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("SteamIdler Günlük", text))
+                        if (onCopyText(text)) {
                             onCopied()
                         }
                     },

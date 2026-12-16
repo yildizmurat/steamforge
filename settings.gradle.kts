@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SteamIdler"
-include(":app")
+rootProject.name = "SteamForge"
+include(":core", ":app", ":desktop")

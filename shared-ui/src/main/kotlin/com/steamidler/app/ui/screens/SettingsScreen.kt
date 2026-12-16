@@ -1,7 +1,5 @@
 package com.steamidler.app.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,9 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.steamidler.app.BuildConfig
 import com.steamidler.app.model.AppSettings
 import com.steamidler.app.model.PersonaPreference
 import com.steamidler.app.model.ProtocolPreference
@@ -49,6 +45,8 @@ private val intervalPresets = listOf(5, 10, 15, 20, 30)
 fun SettingsScreen(
     settings: AppSettings,
     hasSavedSession: Boolean,
+    appVersion: String,
+    showWakeLockOption: Boolean,
     onThresholdChange: (Double) -> Unit,
     onIntervalChange: (Int) -> Unit,
     onPersonaChange: (PersonaPreference) -> Unit,
@@ -58,10 +56,9 @@ fun SettingsScreen(
     onWakeLockChange: (Boolean) -> Unit,
     onProtocolChange: (ProtocolPreference) -> Unit,
     onClearSavedSession: () -> Unit,
-    onOpenBatterySettingsFailed: () -> Unit,
+    onOpenBatterySettings: (() -> Unit)?,
     onLogout: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -156,12 +153,14 @@ fun SettingsScreen(
                     checked = settings.autoReconnect,
                     onCheckedChange = onAutoReconnectChange,
                 )
-                SwitchRow(
-                    title = "Uyanık kilidi (WakeLock)",
-                    subtitle = "Ekran kapalıyken Steam bağlantısının Doze ile kesilmesini azaltır.",
-                    checked = settings.keepWakeLock,
-                    onCheckedChange = onWakeLockChange,
-                )
+                if (showWakeLockOption) {
+                    SwitchRow(
+                        title = "Uyanık kilidi (WakeLock)",
+                        subtitle = "Ekran kapalıyken Steam bağlantısının Doze ile kesilmesini azaltır.",
+                        checked = settings.keepWakeLock,
+                        onCheckedChange = onWakeLockChange,
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = "Bağlantı Protokolü", style = MaterialTheme.typography.bodyMedium)
@@ -175,22 +174,14 @@ fun SettingsScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                            )
-                        }.onFailure {
-                            onOpenBatterySettingsFailed()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Pil Optimizasyonu Ayarlarını Aç")
+                if (onOpenBatterySettings != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = onOpenBatterySettings,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Pil Optimizasyonu Ayarlarını Aç")
+                    }
                 }
             }
         }
@@ -229,7 +220,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Steam Idler v${BuildConfig.VERSION_NAME}",
+                        text = "SteamForge v$appVersion",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(

@@ -37,7 +37,7 @@ sealed interface SingleBadgeFetchResult {
 }
 
 class SteamWebClient(
-    internal val httpClient: OkHttpClient = defaultHttpClient(),
+    val httpClient: OkHttpClient = defaultHttpClient(),
     private val communityBaseUrl: String = "https://steamcommunity.com",
     private val storeBaseUrl: String = "https://store.steampowered.com",
     private val interPageDelayMs: Long = 250L,

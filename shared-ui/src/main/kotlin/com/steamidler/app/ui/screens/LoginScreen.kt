@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,7 @@ fun LoginScreen(
     authState: AuthState,
     hasSavedSession: Boolean,
     initialRemember: Boolean,
+    storageSecurityLabel: String = "Android Keystore (AES-256-GCM)",
     onLoginCredentials: (String, String, Boolean) -> Unit,
     onLoginQr: (Boolean) -> Unit,
     onLoginSaved: () -> Unit,
@@ -105,6 +107,7 @@ fun LoginScreen(
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 24.dp),
@@ -126,7 +129,7 @@ fun LoginScreen(
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Steam Idler",
+                text = "SteamForge",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SteamColors.TextPrimary,
             )
@@ -431,7 +434,7 @@ fun LoginScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Şifreniz hiçbir yerde saklanmaz ve yalnızca doğrudan Steam sunucularına gönderilir. Oturumu hatırla seçiliyse sadece yenileme belirteci Android Keystore (AES-256) ile şifrelenerek cihazınızda tutulur.",
+                                text = "Şifreniz hiçbir yerde saklanmaz ve yalnızca doğrudan Steam sunucularına gönderilir. Oturumu hatırla seçiliyse sadece yenileme belirteci $storageSecurityLabel ile şifrelenerek cihazınızda tutulur.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SteamColors.TextSecondary,
                             )

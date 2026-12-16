@@ -1,6 +1,6 @@
 package com.steamidler.app.steam
 
-import android.os.Build
+import com.steamidler.app.AppInfo
 import com.steamidler.app.core.CardFarmPlanner
 import com.steamidler.app.core.CryptoInitializer
 import com.steamidler.app.core.Formatters
@@ -83,6 +83,7 @@ import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -94,6 +95,8 @@ class SteamSessionManager(
     private val settingsStore: SettingsStore,
     private val webClient: SteamWebClient,
     private val logBuffer: LogBuffer,
+    private val deviceName: String = AppInfo.NAME,
+    private val clientOsType: EOSType = EOSType.LinuxUnknown,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : SteamGateway {
 
@@ -199,17 +202,13 @@ class SteamSessionManager(
 
     private val pendingDeviceConfirmation = AtomicReference<CompletableFuture<Boolean>?>(null)
     private val pendingGuardCode = AtomicReference<CompletableFuture<String>?>(null)
+    private val knownGameNames = ConcurrentHashMap<Int, String>()
+    @Volatile
+    private var lastRequestedAppIds: Set<Int> = emptySet()
 
     override val currentSteamId64: Long? get() = activeSteamId64
     override val isLoggedIn: Boolean get() = _authState.value is AuthState.LoggedIn && _connectionState.value == ConnectionState.CONNECTED
     override val isPlayingBlocked: Boolean get() = _playingBlocked.value.isBlocked
-
-    private val deviceName: String by lazy {
-        val m = Build.MANUFACTURER?.trim().orEmpty()
-        val model = Build.MODEL?.trim().orEmpty()
-        val combined = listOf(m, model).filter { it.isNotEmpty() }.joinToString(" ")
-        (combined.ifBlank { "Android" }) + " (SteamIdler)"
-    }
 
     private suspend fun requestDeviceConfirmationChoice(): Boolean {
         val future = CompletableFuture<Boolean>()
@@ -420,6 +419,8 @@ class SteamSessionManager(
             }
         }
         val handles = detachClientLocked()
+        lastRequestedAppIds = emptySet()
+        knownGameNames.clear()
         _playingBlocked.value = PlayingBlockedEvent(false, 0)
         _confirmedPlayingGame.value = null
         _connectionState.value = ConnectionState.DISCONNECTED
@@ -457,19 +458,22 @@ class SteamSessionManager(
             logBuffer.warn("Başka cihazda oyun açık olduğu için oyun listesi gönderilmedi.")
             return@withContext false
         }
+        val previousRequested = lastRequestedAppIds
         runCatching {
             val msg = ClientMsgProtobuf<CMsgClientGamesPlayed.Builder>(
                 CMsgClientGamesPlayed::class.java,
                 EMsg.ClientGamesPlayedWithDataBlob,
             )
-            msg.body.clientOsType = CLIENT_OS_TYPE.code()
+            msg.body.clientOsType = clientOsType.code()
             for (appId in capped) {
                 msg.body.addGamesPlayedBuilder()
                     .setGameId(GameID(appId.toLong()).convertToUInt64())
             }
+            lastRequestedAppIds = capped.toSet()
             client.send(msg)
             true
         }.onFailure {
+            lastRequestedAppIds = previousRequested
             logBuffer.error("Oyun durumu gönderilemedi: ${it.message}")
         }.getOrDefault(false)
     }
@@ -494,7 +498,7 @@ class SteamSessionManager(
             if (response.result != EResult.OK) {
                 error(SteamErrorMapper.mapResult(response.result))
             }
-            response.body.gamesList
+            val games = response.body.gamesList
                 .map { g ->
                     OwnedGame(
                         appId = g.appid,
@@ -504,6 +508,10 @@ class SteamSessionManager(
                     )
                 }
                 .distinctBy { it.appId }
+            for (g in games) {
+                knownGameNames[g.appId] = g.name
+            }
+            games
         }
     }
 
@@ -755,8 +763,7 @@ class SteamSessionManager(
     private fun onConnected(gen: Int, @Suppress("UNUSED_PARAMETER") callback: ConnectedCallback) {
         val endpointDesc = runCatching {
             val ep = steamClient?.currentEndpoint
-            val proto = steamClient?.configuration?.protocolTypes?.joinToString("+") { it.name }
-            if (ep != null) " (${ep.hostString}:${ep.port}${if (proto != null) ", $proto" else ""})" else ""
+            if (ep != null) " (${ep.hostString}:${ep.port})" else ""
         }.getOrDefault("")
         logBuffer.info("Steam CM sunucusuna bağlandı$endpointDesc.")
         reconnectAttempt = 0
@@ -813,7 +820,7 @@ class SteamSessionManager(
                     password = action.password
                     persistentSession = action.remember
                     deviceFriendlyName = deviceName
-                    clientOSType = CLIENT_OS_TYPE
+                    clientOSType = clientOsType
                     guardData = matchingSavedGuard
                 }
                 val session = withTimeout(20_000L) {
@@ -854,7 +861,7 @@ class SteamSessionManager(
                 val details = AuthSessionDetails().apply {
                     persistentSession = action.remember
                     deviceFriendlyName = deviceName
-                    clientOSType = CLIENT_OS_TYPE
+                    clientOSType = clientOsType
                 }
                 val session = withTimeout(20_000L) {
                     client.authentication.beginAuthSessionViaQR(details).await()
@@ -1069,7 +1076,7 @@ class SteamSessionManager(
             shouldRememberPassword = remember,
             loginID = settingsStore.getOrCreateLoginId(),
             machineName = deviceName,
-            clientOSType = CLIENT_OS_TYPE,
+            clientOSType = clientOsType,
             chatMode = ChatMode.NEW_STEAM_CHAT,
         )
         scope.launch(sendDispatcher) {
@@ -1168,7 +1175,8 @@ class SteamSessionManager(
         val reportedAppId = callback.gamePlayedAppId
         val appId = if (hasGameInfo || reportedAppId > 0) reportedAppId else (prev?.appId ?: 0)
         val gameName = if (hasGameInfo || reportedAppId > 0) {
-            callback.gameName?.takeIf { it.isNotBlank() }.orEmpty()
+            callback.gameName?.takeIf { it.isNotBlank() }
+                ?: knownGameNames[reportedAppId].orEmpty()
         } else {
             prev?.gameName.orEmpty()
         }
@@ -1191,7 +1199,12 @@ class SteamSessionManager(
             personaStateLabel = stateLabel,
         )
         if (appId > 0 && prev?.appId != appId) {
-            logBuffer.success("Steam doğruladı: ${gameName.ifBlank { "App $appId" }} oynanıyor ($stateLabel).")
+            val displayName = gameName.ifBlank { knownGameNames[appId] ?: "App $appId" }
+            if (appId in lastRequestedAppIds) {
+                logBuffer.success("Steam doğruladı: $displayName oynanıyor ($stateLabel).")
+            } else {
+                logBuffer.warn("Başka bir istemcide oyun açık görünüyor: $displayName ($stateLabel).")
+            }
         } else if (appId == 0 && (prev?.appId ?: 0) > 0) {
             logBuffer.info("Steam doğruladı: oyun durumu temizlendi ($stateLabel).")
         }
@@ -1243,9 +1256,11 @@ class SteamSessionManager(
 
         if (result == EResult.LoggedInElsewhere || result == EResult.LogonSessionReplaced) {
             // Avoid an aggressive reconnect fight with the user's other Steam client.
-            _connectionState.value = ConnectionState.DISCONNECTED
             if (settingsStore.settings.value.autoReconnect && !userInitiatedDisconnect) {
+                _connectionState.value = ConnectionState.RECONNECTING
                 scheduleReconnect(gen, minDelayMs = 30_000L)
+            } else {
+                _connectionState.value = ConnectionState.DISCONNECTED
             }
         }
     }
@@ -1274,9 +1289,11 @@ class SteamSessionManager(
         }
 
         if (hasActiveToken && settingsStore.settings.value.autoReconnect) {
-            logBuffer.warn("Steam bağlantısı kesildi, yeniden bağlanılacak...")
             _connectionState.value = ConnectionState.RECONNECTING
-            scheduleReconnect(gen)
+            if (reconnectJob?.isActive != true) {
+                logBuffer.warn("Steam bağlantısı kesildi, yeniden bağlanılacak...")
+                scheduleReconnect(gen)
+            }
             return
         }
 
@@ -1345,8 +1362,5 @@ class SteamSessionManager(
     companion object {
         private const val AUTH_POLL_TIMEOUT_MS = 5 * 60_000L
         private const val ITEM_NOTIFICATION_TYPE = 4
-        // Use LinuxUnknown (matching Idle Daddy on JavaSteam) because Android runs on Linux
-        // and Steam expects a desktop OS enum for CM playtime/card-drop sessions.
-        private val CLIENT_OS_TYPE = EOSType.LinuxUnknown
     }
 }

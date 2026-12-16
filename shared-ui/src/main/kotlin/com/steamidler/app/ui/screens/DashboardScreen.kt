@@ -223,9 +223,10 @@ fun DashboardScreen(
                                 color = SteamColors.TextSecondary,
                             )
                         }
-                        if (game.cardsRemaining != null && game.cardsRemaining > 0) {
+                        val remainingCards = game.cardsRemaining
+                        if (remainingCards != null && remainingCards > 0) {
                             TagPill(
-                                text = "${game.cardsRemaining} kart",
+                                text = "$remainingCards kart",
                                 contentColor = SteamColors.Accent,
                                 containerColor = SteamColors.SurfaceHighest,
                             )
@@ -316,11 +317,27 @@ private fun ActiveSessionHeroCard(
         ) {
             if (!status.isActive) {
                 Text(text = "Aktif Oturum Yok", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = "Kalan koleksiyon kartlarınızı otomatik düşürmeye başlayın veya saat kasmak istediğiniz oyunları seçin.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SteamColors.TextSecondary,
-                )
+                if (confirmedPlayingGame != null && confirmedPlayingGame.appId > 0) {
+                    val otherName = confirmedPlayingGame.gameName.ifBlank { "App ${confirmedPlayingGame.appId}" }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = SteamColors.WarningContainer,
+                    ) {
+                        Text(
+                            text = "Başka bir Steam istemcisinde $otherName açık görünüyor. Aynı anda buradan oyun başlatırsanız oturum kesilebilir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteamColors.Warning,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Kalan koleksiyon kartlarınızı otomatik düşürmeye başlayın veya saat kasmak istediğiniz oyunları seçin.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SteamColors.TextSecondary,
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -363,9 +380,10 @@ private fun ActiveSessionHeroCard(
                     )
                 }
 
-                if (status.isPaused && !status.pauseReason.isNullOrBlank()) {
+                val pauseReason = status.pauseReason
+                if (status.isPaused && !pauseReason.isNullOrBlank()) {
                     Text(
-                        text = status.pauseReason,
+                        text = pauseReason,
                         style = MaterialTheme.typography.bodyMedium,
                         color = SteamColors.Warning,
                     )

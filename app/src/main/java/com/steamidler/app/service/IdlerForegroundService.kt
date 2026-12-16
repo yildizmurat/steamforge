@@ -162,7 +162,7 @@ class IdlerForegroundService : Service() {
             val current = wakeLock
             if (current == null || !current.isHeld) {
                 val pm = getSystemService(PowerManager::class.java)
-                val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SteamIdler::IdleSessionWakeLock")
+                val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SteamForge::IdleSessionWakeLock")
                 wl.setReferenceCounted(false)
                 // Acquire with 24h safety cap to avoid indefinite leak if process crashes unexpectedly.
                 wl.acquire(24L * 60L * 60L * 1000L)
@@ -214,7 +214,7 @@ class IdlerForegroundService : Service() {
         val modeTitle = when (status.mode) {
             IdlingMode.CARD_FARM -> "Kart Düşürme"
             IdlingMode.HOUR_BOOST -> "Saat Kasma"
-            IdlingMode.NONE -> "Steam Idler"
+            IdlingMode.NONE -> "SteamForge"
         }
         val title = when {
             conn == ConnectionState.RECONNECTING -> "$modeTitle • Yeniden bağlanılıyor"

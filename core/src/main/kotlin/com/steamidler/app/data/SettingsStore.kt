@@ -1,6 +1,5 @@
 package com.steamidler.app.data
 
-import android.content.Context
 import com.steamidler.app.model.AppSettings
 import com.steamidler.app.model.OwnedGame
 import com.steamidler.app.model.PersonaPreference
@@ -139,17 +138,12 @@ class SettingsStore(
     }
 
     companion object {
-        private const val PREFS_NAME = "steam_idler_prefs"
+        const val PREFS_NAME = "steam_idler_prefs"
         private const val KEY_SETTINGS = "app_settings_v1"
         private const val KEY_SELECTED_BOOST_IDS = "selected_boost_ids_v1"
         private const val KEY_EXCLUDED_CARD_IDS = "excluded_card_ids_v1"
         private const val KEY_MANUAL_GAMES = "manual_games_v1"
         private const val KEY_LOGIN_ID = "client_login_id_v1"
         private const val KEY_MIGRATED_PERSONA_V2 = "migrated_persona_online_v2"
-
-        fun create(context: Context): SettingsStore {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            return SettingsStore(SharedPrefsStringStorage(prefs))
-        }
     }
 }

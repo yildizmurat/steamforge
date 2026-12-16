@@ -5,9 +5,6 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.core.content.edit
-import com.steamidler.app.model.SavedSession
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
@@ -17,17 +14,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-
-interface KeyValueCipher {
-    fun encrypt(plaintext: String): String
-    fun decrypt(ciphertext: String): String?
-}
-
-interface StringKeyValueStorage {
-    fun getString(key: String): String?
-    fun putString(key: String, value: String)
-    fun remove(key: String)
-}
 
 class SharedPrefsStringStorage(
     private val prefs: SharedPreferences,
@@ -119,65 +105,24 @@ class AndroidKeyStoreCipher(
 
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        // Keep original alias so existing v1.0/v1.1 Android installs preserve saved sessions.
         private const val DEFAULT_KEY_ALIAS = "steam_idler_session_aes256_gcm"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
     }
 }
 
-class SecureTokenStore(
-    private val storage: StringKeyValueStorage,
-    private val cipher: KeyValueCipher,
-) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
+object AndroidStorage {
+    fun createTokenStore(context: Context): SecureTokenStore {
+        val prefs = context.getSharedPreferences(SecureTokenStore.PREFS_NAME, Context.MODE_PRIVATE)
+        return SecureTokenStore(
+            storage = SharedPrefsStringStorage(prefs),
+            cipher = AndroidKeyStoreCipher(),
+        )
     }
 
-    @Synchronized
-    fun saveSession(session: SavedSession): Boolean {
-        return runCatching {
-            val serialized = json.encodeToString(session)
-            val encrypted = cipher.encrypt(serialized)
-            storage.putString(KEY_SAVED_SESSION, encrypted)
-            true
-        }.getOrDefault(false)
-    }
-
-    @Synchronized
-    fun loadSession(): SavedSession? {
-        val encrypted = storage.getString(KEY_SAVED_SESSION) ?: return null
-        val decrypted = cipher.decrypt(encrypted)
-        if (decrypted == null) {
-            // Key invalidated or corrupted blob — clear so next login succeeds cleanly.
-            storage.remove(KEY_SAVED_SESSION)
-            return null
-        }
-        return runCatching {
-            json.decodeFromString<SavedSession>(decrypted)
-        }.onFailure {
-            storage.remove(KEY_SAVED_SESSION)
-        }.getOrNull()
-    }
-
-    @Synchronized
-    fun hasSavedSession(): Boolean = !storage.getString(KEY_SAVED_SESSION).isNullOrBlank()
-
-    @Synchronized
-    fun clearSession() {
-        storage.remove(KEY_SAVED_SESSION)
-    }
-
-    companion object {
-        private const val PREFS_NAME = "steam_idler_secure_session"
-        private const val KEY_SAVED_SESSION = "enc_session_v1"
-
-        fun create(context: Context): SecureTokenStore {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            return SecureTokenStore(
-                storage = SharedPrefsStringStorage(prefs),
-                cipher = AndroidKeyStoreCipher(),
-            )
-        }
+    fun createSettingsStore(context: Context): SettingsStore {
+        val prefs = context.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+        return SettingsStore(SharedPrefsStringStorage(prefs))
     }
 }

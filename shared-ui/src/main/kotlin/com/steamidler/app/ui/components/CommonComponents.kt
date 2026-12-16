@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,68 @@ fun ConnectionPill(
         }
     }
 }
+
+@Composable
+fun ConnectionWarningBanner(
+    state: ConnectionState,
+    onReconnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state == ConnectionState.CONNECTED) return
+    val (message, textColor, bgColor, showRetry) = when (state) {
+        ConnectionState.CONNECTING -> BannerStyle(
+            "Steam sunucularına bağlanılıyor...",
+            SteamColors.Accent,
+            Color(0xFF142E44),
+            false,
+        )
+        ConnectionState.RECONNECTING -> BannerStyle(
+            "Steam'e yeniden bağlanılıyor. Bağlantı kurulunca başlatma butonları etkinleşir.",
+            SteamColors.Warning,
+            SteamColors.WarningContainer,
+            false,
+        )
+        ConnectionState.DISCONNECTED -> BannerStyle(
+            "Steam bağlantısı yok. Devam etmek için yeniden bağlanın.",
+            SteamColors.Error,
+            SteamColors.ErrorContainer,
+            true,
+        )
+        ConnectionState.CONNECTED -> return
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor,
+                modifier = Modifier.weight(1f),
+            )
+            if (showRetry) {
+                TextButton(onClick = onReconnect) {
+                    Text("Bağlan", color = textColor)
+                }
+            }
+        }
+    }
+}
+
+private data class BannerStyle(
+    val message: String,
+    val textColor: Color,
+    val bgColor: Color,
+    val showRetry: Boolean,
+)
 
 @Composable
 fun GameHeaderThumbnail(
