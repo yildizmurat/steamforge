@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">SteamForge</string>
-    <string name="notification_channel_name">SteamForge Oturumu</string>
-    <string name="notification_channel_desc">Aktif kart düşürme ve saat kasma durumunu gösterir.</string>
-</resources>

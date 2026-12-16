@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>steamforge-headless</AssemblyName>
+    <Description>Lightweight zero-UI SteamForge runner for Raspberry Pi and Linux/Windows servers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SteamForge.Core\SteamForge.Core.csproj" />
+  </ItemGroup>
+</Project>

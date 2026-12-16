@@ -1,4 +1,4 @@
-name: Build and Release SteamForge
+name: Build and Release SteamForge (.NET 10)
 
 on:
   push:
@@ -7,187 +7,121 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional existing or new release tag to publish (e.g. v1.2.0)'
+        description: 'Release tag (e.g. v3.0.0)'
         required: false
         default: ''
-      skip_android_upload:
-        description: 'Skip uploading CI-signed Android APK (useful when keeping a locally signed APK)'
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: write
 
 jobs:
-  build-android:
-    name: Build & Test Android
+  test-and-linux:
+    name: Test & Build Linux (x64 + ARM64 Headless + MatchHub)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Accept Android SDK licenses
+          dotnet-version: '10.0.x'
+      - name: Build sample plugin & run tests
         run: |
-          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          fi
-
-      - name: Run core/android tests, lint, and assemble release APK
-        run: |
-          chmod +x gradlew
-          ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon --console=plain
-
-      - name: Stage Android APK
-        shell: bash
+          dotnet build src/SteamForge.SamplePlugin/SteamForge.SamplePlugin.csproj -c Release
+          dotnet test tests/SteamForge.Tests/SteamForge.Tests.csproj -c Release
+      - name: Publish Linux binaries
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          mkdir -p dist-android
-          cp app/build/outputs/apk/release/app-release.apk "dist-android/SteamForge-${TAG}-android.apk"
-          ls -lh dist-android/
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-android
-          path: dist-android/
-          if-no-files-found: error
-
-  build-windows:
-    name: Build & Test Windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Run tests and package Windows distributable & MSI
-        shell: pwsh
-        run: |
-          .\gradlew.bat :core:test :desktop:test :desktop:createDistributable :desktop:packageMsi --no-daemon --console=plain
-
-      - name: Stage Windows artifacts
-        shell: pwsh
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          $tag = $env:TAG
-          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
-          $appDir = Get-ChildItem 'desktop\build\compose\binaries\main\app' -Directory | Select-Object -First 1
-          if (-not $appDir) { throw "Missing Windows distributable directory" }
-          tar -a -c -f "dist-windows\SteamForge-${tag}-windows-x64.zip" -C $appDir.Parent.FullName $appDir.Name
-          $msi = Get-ChildItem 'desktop\build\compose\binaries\main\msi' -Filter '*.msi' | Select-Object -First 1
-          if (-not $msi) { throw "Missing Windows MSI installer" }
-          Copy-Item $msi.FullName "dist-windows\SteamForge-${tag}-windows-x64.msi"
-          Get-ChildItem dist-windows | Select-Object Name,Length
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-windows
-          path: dist-windows/
-          if-no-files-found: error
-
-  build-linux:
-    name: Build & Test Linux
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Install Linux packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fakeroot binutils
-
-      - name: Run tests and package Linux distributable & DEB
-        run: |
-          chmod +x gradlew
-          ./gradlew :core:test :desktop:test :desktop:createDistributable :desktop:packageDeb --no-daemon --console=plain
-
-      - name: Stage & verify Linux artifacts
-        shell: bash
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          VER="${TAG#v}"
           mkdir -p dist-linux
-          APP_DIR="$(find desktop/build/compose/binaries/main/app -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          test -n "$APP_DIR"
-          APP_NAME="$(basename "$APP_DIR")"
-          tar -czf "dist-linux/SteamForge-${TAG}-linux-x64.tar.gz" -C "$(dirname "$APP_DIR")" "$APP_NAME"
-          DEB_FILE="$(find desktop/build/compose/binaries/main/deb -maxdepth 1 -name '*.deb' | head -n 1)"
-          test -n "$DEB_FILE"
-          cp "$DEB_FILE" "dist-linux/steamforge_${VER}_amd64.deb"
-          dpkg-deb --info "dist-linux/steamforge_${VER}_amd64.deb"
-          ls -lh dist-linux/
-
+          dotnet publish src/SteamForge.Desktop/SteamForge.Desktop.csproj -c Release -r linux-x64 --self-contained true -o out/desktop-linux-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-linux-x64.tar.gz" -C out desktop-linux-x64
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o out/headless-arm64
+          tar -czf "dist-linux/SteamForge-${TAG}-headless-linux-arm64.tar.gz" -C out/headless-arm64 .
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/headless-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-headless-linux-x64.tar.gz" -C out/headless-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-matchhub-linux-x64.tar.gz" -C out/matchhub-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-arm64
+          tar -czf "dist-linux/SteamForge-${TAG}-matchhub-linux-arm64.tar.gz" -C out/matchhub-arm64 .
+          cp src/SteamForge.SamplePlugin/bin/Release/net10.0/SteamForge.SamplePlugin.dll "dist-linux/SteamForge.SamplePlugin-${TAG}.dll"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-linux
           path: dist-linux/
-          if-no-files-found: error
 
-  publish-release:
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish Windows desktop & headless
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          dotnet publish src/SteamForge.Desktop/SteamForge.Desktop.csproj -c Release -r win-x64 --self-contained true -o out/desktop-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-windows-x64.zip" -C out desktop-win-x64
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/headless-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-headless-windows-x64.zip" -C out/headless-win-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-matchhub-windows-x64.zip" -C out/matchhub-win-x64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist-windows/
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Android workload & SDK 36
+        run: |
+          dotnet workload install android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
+      - name: Build release APK
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          dotnet build src/SteamForge.Android/SteamForge.Android.csproj -c Release -f net10.0-android
+          mkdir -p dist-android
+          APK="$(find src/SteamForge.Android/bin/Release -name '*-Signed.apk' | head -n 1)"
+          if [ -z "$APK" ]; then APK="$(find src/SteamForge.Android/bin/Release -name '*.apk' | head -n 1)"; fi
+          cp "$APK" "dist-android/SteamForge-${TAG}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: dist-android/
+
+  publish:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: [build-android, build-windows, build-linux]
+    needs: [test-and-linux, build-windows, build-android]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dist-windows
           path: release-assets
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-linux
-          path: release-assets
-
-      - name: Download Android APK
-        if: ${{ !inputs.skip_android_upload }}
-        uses: actions/download-artifact@v4
-        with:
-          name: dist-android
-          path: release-assets
-
-      - name: Upload assets to GitHub Release
+          merge-multiple: true
+      - name: Create/update release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cd release-assets
-          rm -f SHA256SUMS.txt
           sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
           else
-            gh release create "$TAG" * \
-              --repo "${{ github.repository }}" \
-              --title "SteamForge $TAG" \
-              --generate-notes \
-              --latest
+            gh release create "$TAG" * --repo "${{ github.repository }}" --title "SteamForge $TAG" --generate-notes --latest
           fi

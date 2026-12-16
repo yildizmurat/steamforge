@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="SteamForgeTheme" parent="@style/Theme.AppCompat.NoActionBar">
+    <item name="android:windowBackground">@color/steam_bg</item>
+    <item name="android:statusBarColor">@color/steam_bg</item>
+    <item name="android:navigationBarColor">#151F2A</item>
+  </style>
+</resources>
