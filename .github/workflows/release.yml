@@ -47,6 +47,7 @@ jobs:
         with:
           name: dist-linux
           path: dist-linux/
+          if-no-files-found: error
 
   build-windows:
     name: Build Windows x64
@@ -72,6 +73,7 @@ jobs:
         with:
           name: dist-windows
           path: dist-windows/
+          if-no-files-found: error
 
   build-android:
     name: Build Android APK
@@ -88,20 +90,28 @@ jobs:
       - name: Install Android workload & SDK 36
         run: |
           dotnet workload install android
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - name: Build release APK
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          dotnet build src/SteamForge.Android/SteamForge.Android.csproj -c Release -f net10.0-android
+          dotnet build src/SteamForge.Android/SteamForge.Android.csproj -c Release -f net10.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:AcceptAndroidSDKLicenses=true \
+            -p:AndroidPackageFormat=apk
           mkdir -p dist-android
           APK="$(find src/SteamForge.Android/bin/Release -name '*-Signed.apk' | head -n 1)"
           if [ -z "$APK" ]; then APK="$(find src/SteamForge.Android/bin/Release -name '*.apk' | head -n 1)"; fi
+          test -n "$APK"
           cp "$APK" "dist-android/SteamForge-${TAG}-android.apk"
+          ls -lh dist-android/
       - uses: actions/upload-artifact@v4
         with:
           name: dist-android
           path: dist-android/
+          if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
@@ -119,7 +129,9 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cd release-assets
+          rm -f SHA256SUMS.txt
           sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
           else

@@ -95,7 +95,12 @@ public sealed class MainApplication : AvaloniaAndroidApplication<SteamForge.UI.A
             b.SetContentIntent(pending);
             var notif = b.Build();
             if (notif is null) return;
-            try { NotificationManagerCompat.From(ctx).Notify(id, notif); } catch { }
+            try
+            {
+                var mgr = NotificationManagerCompat.From(ctx);
+                mgr?.Notify(id, notif);
+            }
+            catch { }
         }
     }
 }
