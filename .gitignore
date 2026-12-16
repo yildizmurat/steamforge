@@ -35,6 +35,6 @@ session.json
 session.key
 settings.json
 *.maFile
-plugins/
-data/
-logs/
+/plugins/
+/data/
+/logs/
