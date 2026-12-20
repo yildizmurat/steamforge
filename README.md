@@ -3,7 +3,7 @@
   <h1>SteamForge</h1>
   <p><strong>Cross-platform Steam companion for Android, Windows, Linux &amp; Raspberry Pi</strong></p>
   <p>
-    <a href="https://github.com/yildizmurat/steamforge/releases/tag/v3.0.0"><img src="https://img.shields.io/badge/release-v3.0.0-66C0F4?style=flat-square" alt="Release v3.0.0" /></a>
+    <a href="https://github.com/yildizmurat/steamforge/releases/tag/v3.0.1"><img src="https://img.shields.io/badge/release-v3.0.1-66C0F4?style=flat-square" alt="Release v3.0.1" /></a>
     <img src="https://img.shields.io/badge/.NET-10%20LTS-512BD4?style=flat-square" alt=".NET 10 LTS" />
     <img src="https://img.shields.io/badge/SteamKit2-3.5.0-1B2838?style=flat-square" alt="SteamKit2 3.5.0" />
     <img src="https://img.shields.io/badge/Avalonia%20UI-12.2.2-8B44AC?style=flat-square" alt="Avalonia UI 12.2.2" />
@@ -40,22 +40,22 @@ It brings together trading card farming, hour boosting, multi-bot management, an
 - **Low-Bandwidth Steam Broadcast Watcher:** Watches Steam broadcasts without decoding video (`HeartbeatOnly` or lowest-bitrate DASH manifest + single 64 KB byte-range sample) with a live data-usage counter and live directory browser.
 - **Twitch & Kick Drops (Informational Only):** Lists active Twitch & Kick drop campaigns via `dropsalerts.com` (ETag `304` + rate-limit cache) and highlights games you own. **Never automates viewing or claiming on Twitch or Kick.**
 
-### Downloads (`v3.0.0`)
-Download prebuilt binaries from [Releases](https://github.com/yildizmurat/steamforge/releases/tag/v3.0.0) (verify with `SHA256SUMS.txt`):
+### Downloads (`v3.0.1`)
+Download prebuilt binaries from [Releases](https://github.com/yildizmurat/steamforge/releases/tag/v3.0.1) (verify with `SHA256SUMS.txt`):
 
 | Platform / Role | Artifact |
 | :--- | :--- |
-| **Android** (API 26+, multi-ABI) | `SteamForge-v3.0.0-android.apk` |
-| **Windows x64** (Desktop GUI) | `SteamForge-v3.0.0-windows-x64.zip` |
-| **Linux x64** (Desktop GUI) | `SteamForge-v3.0.0-linux-x64.tar.gz` |
-| **Raspberry Pi / ARM64** (Headless CLI/IPC) | `SteamForge-v3.0.0-headless-linux-arm64.tar.gz` |
-| **Linux x64** (Headless CLI/IPC) | `SteamForge-v3.0.0-headless-linux-x64.tar.gz` |
-| **Windows x64** (Headless CLI/IPC) | `SteamForge-v3.0.0-headless-windows-x64.zip` |
-| **MatchHub** (1:1 Swap Coordinator) | `SteamForge-v3.0.0-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
-| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.0.0.dll` |
+| **Android** (API 26+, multi-ABI) | `SteamForge-v3.0.1-android.apk` |
+| **Windows x64** (Desktop GUI) | `SteamForge-v3.0.1-windows-x64.zip` |
+| **Linux x64** (Desktop GUI) | `SteamForge-v3.0.1-linux-x64.tar.gz` |
+| **Raspberry Pi / ARM64** (Headless CLI/IPC) | `SteamForge-v3.0.1-headless-linux-arm64.tar.gz` |
+| **Linux x64** (Headless CLI/IPC) | `SteamForge-v3.0.1-headless-linux-x64.tar.gz` |
+| **Windows x64** (Headless CLI/IPC) | `SteamForge-v3.0.1-headless-windows-x64.zip` |
+| **MatchHub** (1:1 Swap Coordinator) | `SteamForge-v3.0.1-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
+| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.0.1.dll` |
 | **Checksums** | `SHA256SUMS.txt` |
 
-> **Android upgrade note:** `.NET Android` debug builds are signed with a different debug keystore than the earlier Gradle `v1.x`/`v2.0` builds (same `com.steamidler.app` package ID). Uninstall the older debug APK before installing `v3.0.0` (or sign with your own release keystore).
+> **Android upgrade note:** `.NET Android` debug builds are signed with a different debug keystore than the earlier Gradle `v1.x`/`v2.0` builds (same `com.steamidler.app` package ID). Uninstall the older debug APK before installing `v3.0.1` (or sign with your own release keystore).
 
 ### Architecture
 ```mermaid
@@ -127,22 +127,22 @@ Koleksiyon kartı düşürme, saat kasma, çoklu bot yönetimi, ASF tarzı komut
 - **Düşük Veri Steam Yayını İzleyici:** Video çözmeden (`HeartbeatOnly` veya en düşük bit hızındaki DASH manifesti + tek 64 KB byte-range örneği) yayın takibi; canlı veri sayacı ve yayın dizini.
 - **Twitch & Kick Dropları (Yalnızca Bilgilendirme):** `dropsalerts.com` (ETag `304` + hız sınırı önbelleği) üzerinden aktif Twitch & Kick drop kampanyalarını listeler ve sahip olduğunuz oyunları vurgular. **Twitch veya Kick üzerinde otomatik izleme ya da ödül alma yapılmaz.**
 
-### İndirme (`v3.0.0`)
-Hazır paketleri [Releases](https://github.com/yildizmurat/steamforge/releases/tag/v3.0.0) sayfasından indirebilir (`SHA256SUMS.txt` ile doğrulayabilirsin):
+### İndirme (`v3.0.1`)
+Hazır paketleri [Releases](https://github.com/yildizmurat/steamforge/releases/tag/v3.0.1) sayfasından indirebilir (`SHA256SUMS.txt` ile doğrulayabilirsin):
 
 | Platform / Görev | Dosya |
 | :--- | :--- |
-| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.0.0-android.apk` |
-| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.0.0-windows-x64.zip` |
-| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.0.0-linux-x64.tar.gz` |
-| **Raspberry Pi / ARM64** (Başsız CLI/IPC) | `SteamForge-v3.0.0-headless-linux-arm64.tar.gz` |
-| **Linux x64** (Başsız CLI/IPC) | `SteamForge-v3.0.0-headless-linux-x64.tar.gz` |
-| **Windows x64** (Başsız CLI/IPC) | `SteamForge-v3.0.0-headless-windows-x64.zip` |
-| **MatchHub** (1:1 Takas Sunucusu) | `SteamForge-v3.0.0-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
-| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.0.0.dll` |
+| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.0.1-android.apk` |
+| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.0.1-windows-x64.zip` |
+| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.0.1-linux-x64.tar.gz` |
+| **Raspberry Pi / ARM64** (Başsız CLI/IPC) | `SteamForge-v3.0.1-headless-linux-arm64.tar.gz` |
+| **Linux x64** (Başsız CLI/IPC) | `SteamForge-v3.0.1-headless-linux-x64.tar.gz` |
+| **Windows x64** (Başsız CLI/IPC) | `SteamForge-v3.0.1-headless-windows-x64.zip` |
+| **MatchHub** (1:1 Takas Sunucusu) | `SteamForge-v3.0.1-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
+| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.0.1.dll` |
 | **Doğrulama Özetleri** | `SHA256SUMS.txt` |
 
-> **Android yükseltme notu:** `.NET Android` debug APK'sı önceki Gradle `v1.x`/`v2.0` sürümlerinden farklı bir debug anahtarıyla imzalanmıştır (`com.steamidler.app` kimliği aynıdır). `v3.0.0` kurmadan önce eski debug APK'sını kaldırman gerekir (üretimde kendi release `keystore` dosyanla imzalayabilirsin).
+> **Android yükseltme notu:** `.NET Android` debug APK'sı önceki Gradle `v1.x`/`v2.0` sürümlerinden farklı bir debug anahtarıyla imzalanmıştır (`com.steamidler.app` kimliği aynıdır). `v3.0.1` kurmadan önce eski debug APK'sını kaldırman gerekir (üretimde kendi release `keystore` dosyanla imzalayabilirsin).
 
 ### Kaynaktan Derleme (.NET 10 SDK)
 ```bash
