@@ -43,6 +43,7 @@ public sealed class MainApplication : AvaloniaAndroidApplication<SteamForge.UI.A
         CreateAlertsChannel();
 
         var log = new LogBuffer();
+        log.EntryAdded += e => global::Android.Util.Log.Info("SteamForge", $"[{e.Source}] [{e.Tag}] {e.Message}");
         var dataDir = FilesDir?.AbsolutePath ?? FilePermissions.ResolveDefaultDataDir();
         var securePrefs = GetSharedPreferences(SecureStore.AndroidPrefsName, FileCreationMode.Private)!;
         var settingsPrefs = GetSharedPreferences(SettingsStore.AndroidPrefsName, FileCreationMode.Private)!;

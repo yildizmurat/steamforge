@@ -1,10 +1,12 @@
+using System.Net;
+using System.Security.Cryptography;
 using SteamForge.Core.Models;
 using SteamForge.Core.Storage;
 using SteamForge.Core.Utils;
 using SteamKit2;
 using SteamKit2.Authentication;
+using SteamKit2.Discovery;
 using SteamKit2.Internal;
-using System.Security.Cryptography;
 
 namespace SteamForge.Core.Steam;
 
@@ -25,6 +27,7 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
     private readonly EOSType _clientOsType;
     private readonly string _botTag;
     private readonly object _gate = new();
+    private readonly MemoryServerListProvider _serverListProvider = new();
 
     private SteamClient? _client;
     private CallbackManager? _callbacks;
@@ -48,6 +51,8 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
     private ulong _cachedSteamId64;
     private bool _rememberCurrentLogin = true;
     private bool _intentionalDisconnect;
+    private volatile bool _isConnecting;
+    private string? _lastConnectError;
     private int _reconnectAttempt;
     private uint _loginId;
     private IReadOnlyList<uint> _lastPlayedAppIds = Array.Empty<uint>();
@@ -446,18 +451,76 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
 
     // --- Internal connection & auth flows ---
 
+    private static int _debugLogAttached;
+    private static event Action<string, string>? DebugLogReceived;
+
+    private static void EnsureSteamKitDebugLog()
+    {
+        if (Interlocked.Exchange(ref _debugLogAttached, 1) == 0)
+        {
+            DebugLog.Enabled = true;
+            DebugLog.AddListener((cat, msg) => DebugLogReceived?.Invoke(cat, msg));
+        }
+    }
+
+    private static HttpClient CreateSteamKitHttpClient(HttpClientPurpose purpose)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout = TimeSpan.FromSeconds(6),
+        };
+        return new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = purpose == HttpClientPurpose.CMWebSocket
+                ? Timeout.InfiniteTimeSpan
+                : TimeSpan.FromSeconds(15),
+        };
+    }
+
     private async Task<bool> EnsureConnectedAsync(CancellationToken ct)
     {
         if (_client is { IsConnected: true }) return true;
         DisconnectClient();
+        EnsureSteamKitDebugLog();
+        _lastConnectError = null;
+
+        string? lastSkError = null;
+        void OnSkDebug(string cat, string msg)
+        {
+            if (cat.Contains("CM", StringComparison.OrdinalIgnoreCase) ||
+                cat.Contains("Connection", StringComparison.OrdinalIgnoreCase) ||
+                cat.Contains("WebSocket", StringComparison.OrdinalIgnoreCase) ||
+                cat.Contains("Directory", StringComparison.OrdinalIgnoreCase) ||
+                cat.Contains("ServerList", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Failed", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Socket", StringComparison.OrdinalIgnoreCase))
+            {
+                if (msg.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
+                    msg.Contains("Failed", StringComparison.OrdinalIgnoreCase) ||
+                    msg.Contains("Error", StringComparison.OrdinalIgnoreCase))
+                {
+                    lastSkError = msg;
+                }
+                _log.Info($"SteamKit [{cat}] {msg}", _botTag);
+            }
+        }
+        DebugLogReceived += OnSkDebug;
 
         var proto = _settingsStore.Current.ProtocolPreference switch
         {
             ProtocolPreference.Tcp => ProtocolTypes.Tcp,
             ProtocolPreference.WebSocket => ProtocolTypes.WebSocket,
-            _ => ProtocolTypes.Tcp | ProtocolTypes.WebSocket,
+            _ => ProtocolTypes.WebSocket | ProtocolTypes.Tcp,
         };
-        var config = SteamConfiguration.Create(b => b.WithProtocolTypes(proto));
+        var config = SteamConfiguration.Create(b => b
+            .WithProtocolTypes(proto)
+            .WithConnectionTimeout(TimeSpan.FromSeconds(6))
+            .WithServerListProvider(_serverListProvider)
+            .WithHttpClientFactory(CreateSteamKitHttpClient));
         var client = new SteamClient(config);
         var callbacks = new CallbackManager(client);
         var forgeHandler = new SteamForgeProtocolHandler();
@@ -486,25 +549,86 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
         {
             while (!cbCts.IsCancellationRequested)
             {
-                try { callbacks.RunWaitCallbacks(TimeSpan.FromMilliseconds(250)); }
+                try { callbacks.RunWaitCallbacks(TimeSpan.FromMilliseconds(200)); }
                 catch (Exception ex) { _log.Warn($"Callback döngüsü: {ex.Message}", _botTag); }
             }
         }, cbCts.Token);
 
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _connectedTcs = tcs;
+        _isConnecting = true;
         SetConnection(ConnectionState.Connecting);
-        client.Connect();
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetCts.CancelAfter(TimeSpan.FromSeconds(35));
 
+        const int maxCmAttempts = 6;
         try
         {
-            return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-        }
-        catch
-        {
+            for (var attempt = 1; attempt <= maxCmAttempts && !budgetCts.IsCancellationRequested; attempt++)
+            {
+                var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _connectedTcs = tcs;
+                client.Connect();
+
+                try
+                {
+                    var ok = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(10), budgetCts.Token).ConfigureAwait(false);
+                    if (ok)
+                    {
+                        _lastConnectError = null;
+                        return true;
+                    }
+                }
+                catch (TimeoutException)
+                {
+                    _connectedTcs = null;
+                    _log.Warn($"Steam CM deneme #{attempt}/{maxCmAttempts} zaman aşımına uğradı, sonraki sunucu deneniyor...", _botTag);
+                    try { client.Disconnect(); } catch { }
+                    await Task.Delay(350, budgetCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                finally
+                {
+                    if (ReferenceEquals(_connectedTcs, tcs)) _connectedTcs = null;
+                }
+
+                if (attempt < maxCmAttempts && !budgetCts.IsCancellationRequested)
+                {
+                    await Task.Delay(250, budgetCts.Token).ConfigureAwait(false);
+                }
+            }
+
+            _lastConnectError = lastSkError ?? "Tüm Steam CM sunucu denemeleri zaman aşımına uğradı.";
+            _log.Error($"Steam sunucusuna bağlanılamadı ({maxCmAttempts} sunucu denendi): {_lastConnectError}", _botTag);
+            DisconnectClient();
+            SetConnection(ConnectionState.Disconnected);
             return false;
         }
+        catch (OperationCanceledException)
+        {
+            DisconnectClient();
+            SetConnection(ConnectionState.Disconnected);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _lastConnectError = $"{ex.GetType().Name}: {ex.Message}";
+            _log.Error($"Steam bağlantı istisnası: {_lastConnectError}", _botTag);
+            DisconnectClient();
+            SetConnection(ConnectionState.Disconnected);
+            return false;
+        }
+        finally
+        {
+            _isConnecting = false;
+            DebugLogReceived -= OnSkDebug;
+        }
     }
+
+    private string FormatConnectFailure() => string.IsNullOrWhiteSpace(_lastConnectError)
+        ? "Steam sunucusuna bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+        : $"Steam sunucusuna bağlanılamadı ({_lastConnectError})";
 
     private async Task RunCredentialsLoginAsync(string username, string password, bool remember, CancellationToken ct)
     {
@@ -513,7 +637,7 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
             SetAuth(new AuthState(AuthStage.Connecting, AccountName: username, Message: "Steam sunucusuna bağlanılıyor..."));
             if (!await EnsureConnectedAsync(ct).ConfigureAwait(false) || _client is null)
             {
-                SetAuth(new AuthState(AuthStage.Error, AccountName: username, Message: "Steam sunucusuna bağlanılamadı."));
+                SetAuth(new AuthState(AuthStage.Error, AccountName: username, Message: FormatConnectFailure()));
                 return;
             }
 
@@ -557,7 +681,7 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
             SetAuth(new AuthState(AuthStage.Connecting, Message: "QR oturumu hazırlanıyor..."));
             if (!await EnsureConnectedAsync(ct).ConfigureAwait(false) || _client is null)
             {
-                SetAuth(new AuthState(AuthStage.Error, Message: "Steam sunucusuna bağlanılamadı."));
+                SetAuth(new AuthState(AuthStage.Error, Message: FormatConnectFailure()));
                 return;
             }
 
@@ -584,10 +708,12 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
         catch (OperationCanceledException) { }
         catch (AuthenticationException aex)
         {
+            _log.Error($"QR giriş başarısız: {aex.Result}", _botTag);
             SetAuth(new AuthState(AuthStage.Error, Message: SteamErrorMapper.MapResult(aex.Result)));
         }
         catch (Exception ex)
         {
+            _log.Error($"QR giriş hatası: {ex.Message}", _botTag);
             SetAuth(new AuthState(AuthStage.Error, Message: SteamErrorMapper.MapException(ex)));
         }
     }
@@ -638,6 +764,7 @@ public sealed class SteamSessionManager : ISteamGateway, IDisposable
     private void OnDisconnected(SteamClient.DisconnectedCallback cb)
     {
         _connectedTcs?.TrySetResult(false);
+        if (_isConnecting) return;
         var wasSignedIn = AuthState.IsSignedIn;
         if (_intentionalDisconnect)
         {

@@ -9,10 +9,23 @@
     <ApplicationDisplayVersion>3.0.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <RunAOTCompilation>false</RunAOTCompilation>
-    <PublishTrimmed>false</PublishTrimmed>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="SteamKit2" RootMode="All" />
+    <TrimmerRootAssembly Include="protobuf-net" RootMode="All" />
+    <TrimmerRootAssembly Include="protobuf-net.Core" RootMode="All" />
+    <TrimmerRootAssembly Include="QRCoder" RootMode="All" />
+    <TrimmerRootAssembly Include="HtmlAgilityPack" RootMode="All" />
+    <TrimmerRootAssembly Include="SteamForge.Sdk" RootMode="All" />
+    <TrimmerRootAssembly Include="SteamForge.Core" RootMode="All" />
+    <TrimmerRootAssembly Include="SteamForge.UI" RootMode="All" />
+    <TrimmerRootAssembly Include="SteamForge.Android" RootMode="All" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SteamForge.UI\SteamForge.UI.csproj" />
     <ProjectReference Include="..\SteamForge.Core\SteamForge.Core.csproj" />

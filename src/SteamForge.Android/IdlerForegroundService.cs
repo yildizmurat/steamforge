@@ -11,7 +11,7 @@ using SteamForge.Core.Utils;
 namespace SteamForge.Android;
 
 [Service(Enabled = true, Exported = false, ForegroundServiceType = ForegroundService.TypeSpecialUse)]
-[MetaData("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", Value = "User-initiated persistent Steam session for trading card farming and hour boosting")]
+[Property("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", Value = "User-initiated persistent Steam session for trading card farming and hour boosting")]
 public sealed class IdlerForegroundService : Service
 {
     public const string ChannelId = "steam_idler_session_channel";

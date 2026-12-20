@@ -186,7 +186,7 @@ public sealed class MainView : UserControl
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         var top = new StackPanel { Spacing = 6, Margin = new Thickness(12, 10, 12, 4) };
 
-        if (_state.OfflineToolTab is TabRemote or TabDrops or TabWishlist or TabPlugins)
+        if (_state.OfflineToolTab is TabRemote or TabDrops or TabWishlist or TabPlugins or TabLogs)
         {
             var title = AllNav.FirstOrDefault(n => n.Id == _state.OfflineToolTab)?.Label ?? "Araç";
             var bar = BuildSubTopBar($"{title} — Girişe Dön", () => { _state.OfflineToolTab = -1; Render(true); });
@@ -213,7 +213,8 @@ public sealed class MainView : UserControl
             Ui.Chip("Uzak Ağ / RPi", false, () => { _state.OfflineToolTab = TabRemote; Render(true); }),
             Ui.Chip("Droplar", false, () => { _state.OfflineToolTab = TabDrops; Render(true); }),
             Ui.Chip("İstek Listesi", false, () => { _state.OfflineToolTab = TabWishlist; Render(true); }),
-            Ui.Chip("Eklentiler", false, () => { _state.OfflineToolTab = TabPlugins; Render(true); })));
+            Ui.Chip("Eklentiler", false, () => { _state.OfflineToolTab = TabPlugins; Render(true); }),
+            Ui.Chip("Günlük", false, () => { _state.OfflineToolTab = TabLogs; Render(true); })));
 
         Grid.SetRow(top, 0);
         var login = LoginView.Build(_state);
