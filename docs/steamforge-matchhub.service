@@ -1,0 +1,16 @@
+[Unit]
+Description=SteamForge MatchHub 1:1 Card Swap Coordinator
+After=network-online.target zerotier-one.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/steamforge
+Environment=MATCHHUB_API_KEY=CHANGE_ME_GROUP_KEY
+ExecStart=/opt/steamforge/steamforge-matchhub --host=0.0.0.0 --port=12430 --ttl-minutes=120
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Description>Example SteamForge C# plugin demonstrating custom commands, hooks, and HTTP endpoints.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SteamForge.Sdk\SteamForge.Sdk.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

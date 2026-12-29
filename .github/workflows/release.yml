@@ -1,0 +1,160 @@
+name: Build and Release SteamForge (.NET 10)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-linux:
+    name: Test & Build Linux (x64 + ARM64 Headless + MatchHub)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build sample plugin & run tests
+        run: |
+          dotnet build src/SteamForge.SamplePlugin/SteamForge.SamplePlugin.csproj -c Release
+          dotnet test tests/SteamForge.Tests/SteamForge.Tests.csproj -c Release
+      - name: Publish Linux binaries
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p dist-linux
+          dotnet publish src/SteamForge.Desktop/SteamForge.Desktop.csproj -c Release -r linux-x64 --self-contained true -o out/desktop-linux-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-linux-x64.tar.gz" -C out desktop-linux-x64
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o out/headless-arm64
+          tar -czf "dist-linux/SteamForge-${TAG}-headless-linux-arm64.tar.gz" -C out/headless-arm64 .
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/headless-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-headless-linux-x64.tar.gz" -C out/headless-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-x64
+          tar -czf "dist-linux/SteamForge-${TAG}-matchhub-linux-x64.tar.gz" -C out/matchhub-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-arm64
+          tar -czf "dist-linux/SteamForge-${TAG}-matchhub-linux-arm64.tar.gz" -C out/matchhub-arm64 .
+          cp src/SteamForge.SamplePlugin/bin/Release/net10.0/SteamForge.SamplePlugin.dll "dist-linux/SteamForge.SamplePlugin-${TAG}.dll"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist-linux/
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish Windows desktop & headless
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          dotnet publish src/SteamForge.Desktop/SteamForge.Desktop.csproj -c Release -r win-x64 --self-contained true -o out/desktop-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-windows-x64.zip" -C out desktop-win-x64
+          dotnet publish src/SteamForge.Headless/SteamForge.Headless.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/headless-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-headless-windows-x64.zip" -C out/headless-win-x64 .
+          dotnet publish src/SteamForge.MatchHub/SteamForge.MatchHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/matchhub-win-x64
+          tar -a -c -f "dist-windows/SteamForge-$($env:TAG)-matchhub-windows-x64.zip" -C out/matchhub-win-x64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist-windows/
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Android workload & SDK 36
+        run: |
+          dotnet workload install android
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Build release APK
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # Certificate of the release key. Android only installs an update that carries the same one.
+          ANDROID_CERT_SHA256: a3b3a900229edd5922666a84ca51edeca3f279cce300582fb2096288b85d3f00
+        run: |
+          SIGNING=()
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            SIGNING=(-p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$RUNNER_TEMP/release.p12" \
+              -p:AndroidSigningKeyAlias=steamforge \
+              -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD \
+              -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASSWORD)
+          elif [ "$IS_RELEASE" = true ]; then
+            echo "::error::The secret ANDROID_KEYSTORE_BASE64 is missing. A release needs the permanent key."
+            exit 1
+          fi
+          dotnet build src/SteamForge.Android/SteamForge.Android.csproj -c Release -f net10.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:AcceptAndroidSDKLicenses=true \
+            -p:AndroidPackageFormat=apk "${SIGNING[@]}"
+          rm -f "$RUNNER_TEMP/release.p12"
+          mkdir -p dist-android
+          APK="$(find src/SteamForge.Android/bin/Release -name '*-Signed.apk' | head -n 1)"
+          if [ -z "$APK" ]; then APK="$(find src/SteamForge.Android/bin/Release -name '*.apk' | head -n 1)"; fi
+          test -n "$APK"
+          if [ ${#SIGNING[@]} -gt 0 ]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | tee certs.txt
+            grep -q "certificate SHA-256 digest: $ANDROID_CERT_SHA256" certs.txt || { echo "::error::The APK is not signed with the permanent key."; exit 1; }
+          fi
+          cp "$APK" "dist-android/SteamForge-${TAG}-android.apk"
+          ls -lh dist-android/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: dist-android/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [test-and-linux, build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create/update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" * --repo "${{ github.repository }}" --title "SteamForge $TAG" --generate-notes --latest
+          fi
