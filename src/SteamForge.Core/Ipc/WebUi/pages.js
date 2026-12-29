@@ -26,14 +26,14 @@ function dashboard(d) {
       split(
         col('g2', text('bold t21 wrap-any', auth.persona || auth.account),
           muted(`Bot: ${state.bot.name} • ${active ? (farming ? r.phase : T('Saat Kasma')) : T('Boşta')}`)),
-        active ? pill(r.paused ? T('Duraklatıldı') : T('Aktif'), r.paused ? 'warn' : 'ok') : pill(connected ? T('Hazır') : T('Kopuk'), 'acc')),
+        active ? pill(r.waitsUntil ? T('Bekliyor') : r.paused ? T('Duraklatıldı') : T('Aktif'), r.paused ? 'warn' : 'ok') : pill(connected ? T('Hazır') : T('Kopuk'), 'acc')),
       active && split(
-        col('g3', text('t14 semi wrap-any', names), muted(farming ? T('Düşen: {0} • Kalan: {1}', r.dropped, r.left) : T('Hedef: {0}', r.target))),
+        col('g3', text('t14 semi wrap-any', names), muted(farming ? T('Düşen: {0} • Kalan: {1}', r.dropped, r.left) : r.waitsUntil ? startsAt(r.waitsUntil) : T('Hedef: {0}', r.target))),
         timer('big')),
       active && r.confirmed && row('', pill(T('Sunucu doğruladı: {0}', r.confirmed), 'ok cut')),
       active
         ? wrap('g8',
-          btn(r.paused ? T('Devam Et') : T('Duraklat'), () => act(r.paused ? 'resume' : 'pause')),
+          !r.waitsUntil && btn(r.paused ? T('Devam Et') : T('Duraklat'), () => act(r.paused ? 'resume' : 'pause')),
           danger(T('Durdur'), () => act('stop')),
           farming && btn(T('Kartları Şimdi Kontrol Et'), () => act('check')))
         : wrap('g8',
@@ -69,8 +69,8 @@ function fleet(manage, leftovers = []) {
 
 function account(b, manage) {
   const [label, tone] = !b.loggedIn ? (b.connection === 'reconnecting' ? [T('Yeniden bağlanıyor'), 'warn'] : [T('Kapalı'), ''])
-    : b.mode === 'none' ? [T('Boşta'), 'acc'] : b.paused ? [T('Duraklatıldı'), 'warn'] : b.mode === 'cardFarm' ? [T('Kart düşürüyor'), 'ok'] : [T('Saat kasıyor'), 'ok'];
-  const facts = [b.account || T('Giriş yapılmadı'), b.loggedIn && T('{0} kart', b.cards), b.wallet, b.keys > 0 && `BGR: ${b.keys}`].filter(Boolean);
+    : b.mode === 'none' ? [T('Boşta'), 'acc'] : b.waitsUntil ? [T('Bekliyor'), 'warn'] : b.paused ? [T('Duraklatıldı'), 'warn'] : b.mode === 'cardFarm' ? [T('Kart düşürüyor'), 'ok'] : [T('Saat kasıyor'), 'ok'];
+  const facts = [b.account || T('Giriş yapılmadı'), b.loggedIn && T('{0} kart', b.cards), b.waitsUntil && startsAt(b.waitsUntil), b.wallet, b.keys > 0 && `BGR: ${b.keys}`].filter(Boolean);
   return card('small col g8 ' + (b.selected ? 'hi' : 'up'),
     col('g3',
       wrap('g6', text('t15 bold wrap-any', b.name), pill(label, tone), b.selected && pill(T('Seçili'), 'acc'), b.has2fa && pill('2FA', 'acc')),
@@ -82,7 +82,7 @@ function account(b, manage) {
         : [
           b.mode === 'none'
             ? [primary(T('Kart Düşür'), () => run(`!farm ${b.name}`)), btn(T('Saat Kas'), () => run(`!boost ${b.name}`))]
-            : [b.paused ? primary(T('Devam Et'), () => run(`!resume ${b.name}`)) : btn(T('Duraklat'), () => run(`!pause ${b.name}`)), btn(T('Durdur'), () => run(`!reset ${b.name}`))],
+            : [!b.waitsUntil && (b.paused ? primary(T('Devam Et'), () => run(`!resume ${b.name}`)) : btn(T('Duraklat'), () => run(`!pause ${b.name}`))), btn(T('Durdur'), () => run(`!reset ${b.name}`))],
           btn(T('Bağlantıyı Kes'), () => run(`!stop ${b.name}`)),
         ],
       manage && !b.main && danger(T('Sil'), () => ask(
@@ -125,6 +125,24 @@ function cards(d) {
 }
 
 // --- Hours ---
+const startsAt = time => T('Saat {0} olunca başlar', time);
+
+/** Boost only at these hours. The server knows them as minutes of the day. */
+function boostHours(d) {
+  const set = (values, quiet, fields) => act('settings', { values, quiet }, fields);
+  const minute = key => { const [h, m] = value(key).split(':'); return m === undefined ? NaN : h * 60 + +m; };
+  const save = () => {
+    const [from, until] = [minute('hours-from'), minute('hours-until')];
+    if (isNaN(from) || isNaN(until)) return toast(T('Saati 22:00 biçiminde yazın.'), true);
+    set({ boostFromMinute: from, boostUntilMinute: until }, false, ['hours-from', 'hours-until']);
+  };
+  const field = (key, label, time) => labelled(label, input(key, label, { kind: 'time', value: time, enter: save }));
+  return col('g6',
+    switchRow(T('Yalnız belirli saatlerde kas'), T("Bu saatlerin dışında bekler, her gün kendiliğinden devam eder. SteamForge'un çalıştığı cihazın saati geçerlidir."), d.hoursOnly, on => set({ boostHoursOnly: on }, true)),
+    d.hoursOnly && h('div', { class: 'fields hours' }, field('hours-from', T('Başlangıç'), d.from), field('hours-until', T('Bitiş'), d.until), btn(T('Saatleri Kaydet'), save)),
+    ui.state.run.waitsUntil && banner(startsAt(ui.state.run.waitsUntil), 'warn'));
+}
+
 function hours(d) {
   const boosting = ui.state.run.mode === 'hourBoost', connected = ui.state.connection === 'connected', selected = new Set(d.selected), order = local('hourOrder', 'selected');
   const byName = (a, b) => a.name.localeCompare(b.name, 'tr');
@@ -139,6 +157,7 @@ function hours(d) {
       split(col('g2', title(T('Saat Kasma')), muted(T('{0} / {1} oyun seçili • Kütüphane: {2}', selected.size, d.max, d.games.length))),
         btn(T('Kütüphaneyi Yenile'), () => act('refresh-games'), connected && !d.loading)),
       labelled(T('Hedef Süre'), chips(d.targets, d.target, id => act('settings', { values: { targetDurationMinutes: id }, quiet: true }))),
+      boostHours(d),
       input('hour-title', T('Özel oyun başlığı (opsiyonel, ör. SteamForge ile boşta)'), { value: d.title }),
       wrap('g8',
         boosting ? danger(T('Durdur'), () => act('stop')) : primary(T('Saat Kasmayı Başlat'), () => act('boost', { title: value('hour-title') }, ['hour-title']), connected),

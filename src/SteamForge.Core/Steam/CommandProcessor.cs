@@ -165,7 +165,7 @@ public sealed class CommandProcessor(
                 return await ForEachListAsync(targets, async b =>
                 {
                     if (!b.Idler.Status.IsActive) return "Duraklatılacak bir işlem çalışmıyor.";
-                    if (b.Idler.Status.IsPaused) return "Zaten duraklatılmış.";
+                    if (b.Idler.Status is { IsPaused: true, IsWaiting: false }) return "Zaten duraklatılmış.";
                     await b.Idler.PauseIdlingAsync(secs > 0 ? $"Komutla duraklatıldı ({secs} sn)" : "Komutla duraklatıldı", secs, ct);
                     return secs > 0 ? $"Duraklatıldı ({secs} sn)." : "Süresiz duraklatıldı.";
                 });
@@ -176,14 +176,15 @@ public sealed class CommandProcessor(
                 {
                     if (!b.Idler.Status.IsActive) return "Devam ettirilecek bir işlem yok.";
                     await b.Idler.ResumeIdlingAsync(ct);
-                    return "Devam ettirildi.";
+                    return Waiting(b) ?? "Devam ettirildi.";
                 });
 
             case "boost":
                 return await ForEachAsync(args.FirstOrDefault(), async b =>
                 {
                     if (!b.Session.IsLoggedOn) return $"Başlatılamadı: {NotConnected}";
-                    return await b.Idler.StartHourBoostingAsync(ct: ct) ? "Saat kasma başlatıldı." : "Başlatılamadı: Saat Kas sayfasında seçili oyun veya başlık yok.";
+                    if (!await b.Idler.StartHourBoostingAsync(ct: ct)) return "Başlatılamadı: Saat Kas sayfasında seçili oyun veya başlık yok.";
+                    return Waiting(b) ?? "Saat kasma başlatıldı.";
                 });
 
             case "select":
@@ -584,6 +585,9 @@ public sealed class CommandProcessor(
         _ => "Bağlanıyor",
     };
 
+    private static string? Waiting(BotInstance b) =>
+        b.ToSummary(false).WaitsUntil is { Length: > 0 } from ? $"Saat aralığı dışında, saat kasma {from} olunca başlar." : null;
+
     public static string DescribeStatus(IReadOnlyList<BotInstance> targets, bool withWallet = true)
     {
         var lines = targets.Select(b =>
@@ -592,6 +596,7 @@ public sealed class CommandProcessor(
             string state;
             if (!s.IsLoggedIn) state = DescribeConnection(s);
             else if (s.Mode == IdlingMode.None) state = $"Boşta • {s.CardsRemaining} kart ({s.GamesWithCards} oyun)";
+            else if (s.WaitsUntil.Length > 0) state = $"Saat {s.WaitsUntil} olunca başlar";
             else if (s.IsPaused) state = $"Duraklatıldı ({Formatters.FormatDurationSeconds(s.ElapsedSeconds)})";
             else state = $"Oynuyor: {string.Join(", ", s.ActiveGameNames.Take(3))} ({Formatters.FormatDurationSeconds(s.ElapsedSeconds)})";
             var wallet = !withWallet || string.IsNullOrEmpty(s.WalletFormatted) ? "" : $" | {s.WalletFormatted}";

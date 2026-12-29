@@ -50,6 +50,7 @@ public sealed partial class WebApi
                 run.Mode, paused = run.IsPaused, games = run.Games, title = run.CustomTitle, phase = L.T(run.Stats.Phase.Label()),
                 dropped = run.Stats.SessionCardsDropped, left = run.Stats.TotalCardsRemaining,
                 target = L.T(Formatters.FormatTargetMinutes(run.TargetDurationMinutes)), confirmed = ConfirmedGame(bot),
+                waitsUntil = bot.ToSummary(false).WaitsUntil,
             },
         };
     }
@@ -61,7 +62,7 @@ public sealed partial class WebApi
         {
             s.Id, s.Name, account = s.AccountName, loggedIn = s.IsLoggedIn, selected = s.IsActiveSelection, connection = s.ConnectionState, s.Mode,
             paused = s.IsPaused, cards = s.CardsRemaining, games = s.ActiveGameNames, wallet = s.WalletFormatted, has2fa = s.HasAuthenticator,
-            keys = s.BgrUnusedCount, saved = bot.Session.HasSavedSession, main = bot.Id == BotInstance.DefaultBotId,
+            s.WaitsUntil, keys = s.BgrUnusedCount, saved = bot.Session.HasSavedSession, main = bot.Id == BotInstance.DefaultBotId,
         };
     }
 
@@ -148,6 +149,7 @@ public sealed partial class WebApi
         {
             loading = bot.Idler.IsLoadingGames, error = L.T(bot.Idler.GamesError), title = s.CustomHourBoostTitle, target = s.TargetDurationMinutes,
             targets = new[] { 0, 60, 120, 240, 480, 720, 1440 }.Select(m => new { id = m, label = L.T(Formatters.FormatTargetMinutes(m)) }),
+            hoursOnly = s.BoostHoursOnly, from = BoostHours.Clock(s.BoostFromMinute), until = BoostHours.Clock(s.BoostUntilMinute),
             max = CardFarmPlanner.MaxConcurrentGames, selected = bot.SettingsStore.SelectedHourBoostIds, games = Games(bot),
         };
     }

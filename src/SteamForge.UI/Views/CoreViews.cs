@@ -48,7 +48,7 @@ public static class CoreViews
                 Ui.Title(string.IsNullOrWhiteSpace(auth.PersonaName) ? auth.AccountName : auth.PersonaName, 21),
                 Ui.Muted($"Bot: {bot.Name} • {(st.IsActive ? (st.Mode == IdlingMode.CardFarm ? st.Stats.Phase.Label() : "Saat Kasma") : "Boşta")}", 12)),
             Ui.Pill(
-                st.IsActive ? (st.IsPaused ? "Duraklatıldı" : "Aktif") : (conn == ConnectionState.Connected ? "Hazır" : "Kopuk"),
+                st.IsActive ? (st.IsPaused ? st.PauseLabel : "Aktif") : (conn == ConnectionState.Connected ? "Hazır" : "Kopuk"),
                 st.IsActive ? (st.IsPaused ? Palette.Warning : Palette.Success) : Palette.Accent,
                 st.IsActive ? (st.IsPaused ? Palette.WarningBg : Palette.SuccessBg) : Palette.AccentBg)));
 
@@ -58,7 +58,7 @@ public static class CoreViews
             heroCol.Children.Add(Ui.SplitRow(
                 Ui.Col(3,
                     Ui.Body(names, size: 14, weight: FontWeight.SemiBold),
-                    Ui.Muted(st.Mode == IdlingMode.CardFarm ? $"Düşen: {st.Stats.SessionCardsDropped} • Kalan: {st.Stats.TotalCardsRemaining}" : $"Hedef: {Formatters.FormatTargetMinutes(st.TargetDurationMinutes)}", 12)),
+                    Ui.Muted(st.Mode == IdlingMode.CardFarm ? $"Düşen: {st.Stats.SessionCardsDropped} • Kalan: {st.Stats.TotalCardsRemaining}" : st.IsWaiting ? StartsAt(bot) : $"Hedef: {Formatters.FormatTargetMinutes(st.TargetDurationMinutes)}", 12)),
                 timerText));
 
             if (bot.Session.ConfirmedPlaying is { } cp)
@@ -69,10 +69,11 @@ public static class CoreViews
                 heroCol.Children.Add(Ui.Pill($"Sunucu doğruladı: {cpName} ({cp.PersonaState})", Palette.Success, Palette.SuccessBg));
             }
 
-            heroCol.Children.Add(Ui.Wrap(8, 8,
-                Ui.SecondaryBtn(st.IsPaused ? "Devam Et" : "Duraklat", () => _ = st.IsPaused ? bot.Idler.ResumeIdlingAsync() : bot.Idler.PauseIdlingAsync()),
-                Ui.DangerBtn("Durdur", () => _ = bot.Idler.StopIdlingAsync()),
-                st.Mode == IdlingMode.CardFarm ? Ui.SecondaryBtn("Kartları Şimdi Kontrol Et", () => bot.Idler.CheckCardDropsNow()) : new Border()));
+            var buttons = Ui.Wrap(8, 8);
+            if (!st.IsWaiting) buttons.Children.Add(Ui.SecondaryBtn(st.IsPaused ? "Devam Et" : "Duraklat", () => _ = st.IsPaused ? bot.Idler.ResumeIdlingAsync() : bot.Idler.PauseIdlingAsync()));
+            buttons.Children.Add(Ui.DangerBtn("Durdur", () => _ = bot.Idler.StopIdlingAsync()));
+            if (st.Mode == IdlingMode.CardFarm) buttons.Children.Add(Ui.SecondaryBtn("Kartları Şimdi Kontrol Et", () => bot.Idler.CheckCardDropsNow()));
+            heroCol.Children.Add(buttons);
         }
         else
         {
@@ -242,6 +243,8 @@ public static class CoreViews
         return Ui.ScrollPage(col);
     }
 
+    private static string StartsAt(BotInstance bot) => $"Saat {BoostHours.Clock(bot.SettingsStore.Current.BoostFromMinute)} olunca başlar";
+
     public static Control BuildHourBoost(AppUiState state)
     {
         var bot = state.ActiveBot;
@@ -271,11 +274,39 @@ public static class CoreViews
             }));
         }
 
+        var hours = Ui.Col(6, Ui.SwitchRow("Yalnız belirli saatlerde kas", "Bu saatlerin dışında bekler, her gün kendiliğinden devam eder. SteamForge'un çalıştığı cihazın saati geçerlidir.",
+            s.BoostHoursOnly, v => { bot.SettingsStore.Update(cur => cur with { BoostHoursOnly = v }); state.NotifyNow(); }));
+        if (s.BoostHoursOnly)
+        {
+            var fromBox = Ui.Input("Başlangıç (ör. 22:00)", BoostHours.Clock(s.BoostFromMinute));
+            var untilBox = Ui.Input("Bitiş (ör. 06:00)", BoostHours.Clock(s.BoostUntilMinute));
+            if (!state.IsCompact) fromBox.Width = untilBox.Width = 110;
+            void SaveHours()
+            {
+                if (BoostHours.Parse(fromBox.Text) is not { } from || BoostHours.Parse(untilBox.Text) is not { } until)
+                {
+                    state.ShowToast("Saati 22:00 biçiminde yazın.", isError: true);
+                    return;
+                }
+                bot.SettingsStore.Update(cur => cur with { BoostFromMinute = from, BoostUntilMinute = until });
+                FormState.Reset(fromBox, untilBox);
+                state.ShowToast("Ayarlar kaydedildi.");
+            }
+            // Next to the boxes, not next to their labels.
+            var saveBtn = Ui.SecondaryBtn("Saatleri Kaydet", SaveHours);
+            saveBtn.VerticalAlignment = VerticalAlignment.Bottom;
+            hours.Children.Add(Ui.Fields(state.IsCompact,
+                Ui.Col(3, Ui.Muted("Başlangıç", 11), Ui.OnEnter(fromBox, SaveHours)), Ui.Col(3, Ui.Muted("Bitiş", 11), Ui.OnEnter(untilBox, SaveHours)),
+                saveBtn));
+            if (st.IsWaiting) hours.Children.Add(Ui.Banner(StartsAt(bot), Palette.Warning, Palette.WarningBg));
+        }
+
         col.Children.Add(Ui.Card(Ui.Col(10,
             Ui.SplitRow(
                 Ui.Col(2, Ui.Title("Saat Kasma", 20), Ui.Muted($"{selected.Count} / {CardFarmPlanner.MaxConcurrentGames} oyun seçili • Kütüphane: {allGames.Count}", 12)),
                 Ui.SecondaryBtn("Kütüphaneyi Yenile", () => _ = state.RefreshOwnedGamesWithHeadersAsync(), conn && !bot.Idler.IsLoadingGames)),
             Ui.Col(4, Ui.Muted("Hedef Süre", 11), presets),
+            hours,
             customTitleBox,
             Ui.Wrap(8, 8,
                 isBoosting

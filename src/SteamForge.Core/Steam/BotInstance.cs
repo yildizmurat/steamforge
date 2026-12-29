@@ -84,9 +84,11 @@ public sealed class BotInstance : IDisposable
             name,
             onFarmingStarted: appIds => _pluginHostProvider()?.NotifyFarmingEventAsync(p => p.OnFarmingStartedAsync(ToSnapshot(), appIds)) ?? Task.CompletedTask,
             onCardDropped: (appId, gameName, rem) => _pluginHostProvider()?.NotifyFarmingEventAsync(p => p.OnCardDroppedAsync(ToSnapshot(), appId, gameName, rem)) ?? Task.CompletedTask,
-            onFarmingFinished: (cards, continues) =>
+            onFarmingFinished: (cards, continues, waits) =>
             {
-                _notify?.Invoke($"{Name}: kartlar bitti", continues
+                _notify?.Invoke($"{Name}: kartlar bitti", waits
+                    ? $"{cards} kart düştü. Saat kasma {BoostHours.Clock(settingsStore.Current.BoostFromMinute)} olunca başlar."
+                    : continues
                     ? $"{cards} kart düştü. Saat kasmaya devam ediliyor."
                     : $"{cards} kart düştü. Hesap boşta bekliyor.");
                 return _pluginHostProvider()?.NotifyFarmingEventAsync(p => p.OnFarmingFinishedAsync(ToSnapshot())) ?? Task.CompletedTask;
@@ -302,7 +304,8 @@ public sealed class BotInstance : IDisposable
             Session.IsLoggedOn, isActiveSelection, Session.ConnectionState,
             st.Mode, st.IsPaused, cardsLeft, gamesLeft, st.ElapsedSeconds,
             st.Games.Select(g => g.Name).ToArray(),
-            Session.Wallet.Formatted, Authenticator is not null, Bgr.UnusedCount);
+            Session.Wallet.Formatted, Authenticator is not null, Bgr.UnusedCount,
+            st.IsWaiting ? BoostHours.Clock(SettingsStore.Current.BoostFromMinute) : "");
     }
 
     public BotSnapshot ToSnapshot()

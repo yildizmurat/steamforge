@@ -81,6 +81,7 @@ public sealed class IdlerForegroundService : Service
     {
         var st = active.Length > 0 ? active[0].Status : new IdlingStatus();
         var allPaused = active.Length > 0 && active.All(a => a.Status.IsPaused);
+        var allWaiting = allPaused && active.All(a => a.Status.IsWaiting);
         var openIntent = new Intent(this, typeof(MainActivity));
         openIntent.AddFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
         var openPending = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
@@ -93,7 +94,7 @@ public sealed class IdlerForegroundService : Service
 
         var mode = st.Mode == IdlingMode.CardFarm ? "Kart Düşürme" : st.Mode == IdlingMode.HourBoost ? "Saat Kasma" : "SteamForge";
         if (active.Length > 1) mode = $"{active.Length} hesap çalışıyor";
-        var title = L.T(allPaused ? $"{mode} • Duraklatıldı" : mode);
+        var title = L.T(allWaiting ? $"{mode} • Bekliyor" : allPaused ? $"{mode} • Duraklatıldı" : mode);
         var text = active.Length > 1 ? string.Join(", ", active.Select(a => a.Name))
             : st.Games.Count > 0 ? st.Games[0].Name + (st.Games.Count > 1 ? $" +{st.Games.Count - 1}" : "")
             : st.CustomTitle ?? L.T("Aktif");
@@ -105,7 +106,7 @@ public sealed class IdlerForegroundService : Service
         b.SetContentIntent(openPending);
         b.SetOngoing(true);
         b.SetSilent(true);
-        b.AddAction(0, L.T(allPaused ? "Devam Et" : "Duraklat"), togglePending);
+        if (!allWaiting) b.AddAction(0, L.T(allPaused ? "Devam Et" : "Duraklat"), togglePending);
         b.AddAction(0, L.T("Durdur"), stopPending);
         return b.Build()!;
     }

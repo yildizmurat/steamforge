@@ -67,6 +67,8 @@ ArchiSteamFarm'ın `FarmingOrders` mantığına karşılık gelir (eşitlik duru
 | `AutoResumeAfterOtherSession` | `true` | Diğer Steam oturumunuz kapandığında otomatik devam eder. |
 | `AutoReconnect` | `true` | Steam bağlantısı koptuğunda otomatik yeniden bağlanır. |
 | `TargetDurationMinutes` | `0` | İsteğe bağlı otomatik durma süresi (`0` = sınırsız, en fazla `10080` = 7 gün). |
+| `BoostHoursOnly` | `false` | Her gün yalnız `BoostFromMinute` ile `BoostUntilMinute` arasında saat kasar. |
+| `BoostFromMinute` / `BoostUntilMinute` | `0` / `480` | Günün dakikası olarak başlangıç ve bitiş (`480` = 08:00). Bitiş ertesi güne sarkabilir. İkisi aynıysa bütün gün demektir. |
 | `PersonaPreference` | `Online` | Çalışırken Steam durumu: `Online`, `Away`, `Invisible` veya `Offline`. |
 | `GamesPlayedWhileIdle` | `[]` | Kart düşürme bittikten sonra otomatik çalıştırılacak en fazla 32 AppID (`IdleWhileEmpty` aşaması). |
 | `CustomGamePlayedWhileIdle` | `""` | `GamesPlayedWhileIdle` etkinken (veya boştayken) gösterilecek özel Steam dışı oyun başlığı. |
@@ -79,6 +81,11 @@ ArchiSteamFarm'ın `FarmingOrders` mantığına karşılık gelir (eşitlik duru
 Steam bir oturumda aynı anda en fazla **32 `game_id`** bildirilmesine izin verir (`MaxConcurrentGames = 32`).
 
 - **Arayüzden:** Kütüphanenizden en fazla 32 oyun seçin (`SelectedFirst`, `PlaytimeDesc`, `PlaytimeAsc`, `NameAsc` ile sıralayabilirsiniz), isterseniz özel Steam dışı başlık (`CustomHourBoostTitle`) ve hedef süre (`TargetDurationMinutes`) belirleyip başlatın. Seçili listeyi kasma sürerken **canlı** güncelleyebilirsiniz.
+- **Yalnız belirli saatlerde:** Saat Kas sayfasında **Yalnız belirli saatlerde kas** seçeneğini açıp başlangıç ve bitiş yazın, örneğin `22:00` ve `06:00`. Bu saatlerin dışında oturum **Bekliyor** görünür ve oyun açmaz. Saat gelince kendiliğinden devam eder, siz durdurana kadar her gün böyle sürer.
+  - Tarayıcının değil, SteamForge'un çalıştığı cihazın saati geçerlidir.
+  - Beklenen süre `TargetDurationMinutes` hesabına girmez.
+  - Kartlar bitince saat kasmaya geçildiğinde de (`HourBoostAfterFarming`) geçerlidir. Kart düşürmeyi, `GamesPlayedWhileIdle` ayarını ve `!play` komutunu etkilemez.
+  - Elle duraklatırsanız siz devam ettirene kadar duraklatılmış kalır.
 - **Konsoldan / IPC'den:**
   ```text
   !play 730,440,570

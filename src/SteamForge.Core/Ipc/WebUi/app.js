@@ -180,10 +180,11 @@ function render() {
 }
 narrow.addEventListener('change', () => { if (ui.state || signIn) render(); });
 
+const pauseLabel = run => run.waitsUntil ? T('Bekliyor') : T('Duraklatıldı');
 function showTitle() {
   const run = !signIn && ui.state?.run;
   document.title = !run || run.mode === 'none' ? 'SteamForge'
-    : `SteamForge — ${run.mode === 'cardFarm' ? T('Kartlar') : T('Saat Kas')} (${run.paused ? T('Duraklatıldı') : duration(elapsed())})`;
+    : `SteamForge — ${run.mode === 'cardFarm' ? T('Kartlar') : T('Saat Kas')} (${run.paused ? pauseLabel(run) : duration(elapsed())})`;
 }
 setInterval(showTitle, 1000);
 
@@ -246,10 +247,10 @@ function activeBar(page) {
   if (page === 'dashboard' || run.mode === 'none') return null;
   const names = run.games.length ? run.games[0].name + (run.games.length > 1 ? ` +${run.games.length - 1}` : '') : run.title || T('Aktif');
   const clock = text('mono c-acc', '');
-  everySecond(() => { clock.textContent = run.paused ? T('Duraklatıldı') : duration(elapsed()); });
+  everySecond(() => { clock.textContent = run.paused ? pauseLabel(run) : duration(elapsed()); });
   return h('div', { class: 'active' }, split(
     col('g1', text('t12 semi cut', `${run.mode === 'cardFarm' ? T('Kartlar') : T('Saat Kas')}: ${names}`), clock),
-    row('g6', btn(run.paused ? T('Devam') : T('Duraklat'), () => act(run.paused ? 'resume' : 'pause')), danger(T('Durdur'), () => act('stop')))));
+    row('g6', !run.waitsUntil && btn(run.paused ? T('Devam') : T('Duraklat'), () => act(run.paused ? 'resume' : 'pause')), danger(T('Durdur'), () => act('stop')))));
 }
 
 const tools = () => [

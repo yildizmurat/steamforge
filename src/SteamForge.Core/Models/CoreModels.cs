@@ -182,11 +182,16 @@ public sealed record IdlingStatus(
     int TargetDurationMinutes = 0,
     IReadOnlyList<ActiveGame>? ActiveGames = null,
     string? CustomTitle = null,
-    CardFarmStats? CardStats = null)
+    CardFarmStats? CardStats = null,
+    bool KeepsHours = false)
 {
+    public const string OutsideHours = "Saat aralığı dışında";
     public static readonly IdlingStatus Inactive = new();
     public bool IsActive => Mode != IdlingMode.None;
     public bool IsRunningUnpaused => IsActive && !IsPaused;
+    /// <summary>Paused only until the hours of the user begin, then it goes on by itself.</summary>
+    public bool IsWaiting => IsPaused && PauseReason == OutsideHours;
+    public string PauseLabel => IsWaiting ? "Bekliyor" : "Duraklatıldı";
     public IReadOnlyList<ActiveGame> Games => ActiveGames ?? Array.Empty<ActiveGame>();
     public CardFarmStats Stats => CardStats ?? new CardFarmStats();
 }
@@ -260,7 +265,10 @@ public sealed record AppSettings(
     bool TelegramOwnersOnly = false,
     bool TelegramGuardCodes = true,
     bool TelegramMiniApp = true,
-    int TelegramLockMinutes = 15)
+    int TelegramLockMinutes = 15,
+    bool BoostHoursOnly = false,
+    int BoostFromMinute = 0,
+    int BoostUntilMinute = 8 * 60)
 {
     /// <summary>The owners are <see cref="TelegramAllowedUserIds"/>. Whoever is not known here has no access at all.</summary>
     public TelegramRole TelegramRoleOf(long userId) =>
@@ -315,6 +323,8 @@ public sealed record AppSettings(
         CardCheckIntervalMinutes = Math.Clamp(CardCheckIntervalMinutes, 1, 180),
         TargetDurationMinutes = Math.Clamp(TargetDurationMinutes, 0, 10_080),
         FarmingDelayMinutes = Math.Clamp(FarmingDelayMinutes, 0, 120),
+        BoostFromMinute = Math.Clamp(BoostFromMinute, 0, 24 * 60 - 1),
+        BoostUntilMinute = Math.Clamp(BoostUntilMinute, 0, 24 * 60 - 1),
         FastCycleFlushSeconds = Math.Clamp(FastCycleFlushSeconds, 5, 60),
         GamesPlayedWhileIdle = (GamesPlayedWhileIdle ?? Array.Empty<uint>()).Where(id => id > 0).Distinct().Take(32).ToArray(),
         CustomGamePlayedWhileIdle = (CustomGamePlayedWhileIdle ?? "").Trim(),
@@ -368,7 +378,8 @@ public sealed record BotSummary(
     IReadOnlyList<string> ActiveGameNames,
     string WalletFormatted,
     bool HasAuthenticator,
-    int BgrUnusedCount);
+    int BgrUnusedCount,
+    string WaitsUntil = "");
 
 public sealed record WalletInfo(
     bool HasWallet = false,

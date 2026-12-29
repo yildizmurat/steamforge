@@ -56,6 +56,7 @@ public static class AccountViews
             { IsLoggedIn: false, ConnectionState: ConnectionState.Reconnecting } => ("Yeniden bağlanıyor", Palette.Warning, Palette.WarningBg),
             { IsLoggedIn: false } => ("Kapalı", Palette.TextMuted, Palette.SurfaceHighlight),
             { Mode: IdlingMode.None } => ("Boşta", Palette.Accent, Palette.AccentBg),
+            { WaitsUntil.Length: > 0 } => ("Bekliyor", Palette.Warning, Palette.WarningBg),
             { IsPaused: true } => ("Duraklatıldı", Palette.Warning, Palette.WarningBg),
             { Mode: IdlingMode.CardFarm } => ("Kart düşürüyor", Palette.Success, Palette.SuccessBg),
             _ => ("Saat kasıyor", Palette.Success, Palette.SuccessBg),
@@ -63,6 +64,7 @@ public static class AccountViews
 
         var facts = new List<string> { s.AccountName.Length == 0 ? "Giriş yapılmadı" : s.AccountName };
         if (s.IsLoggedIn) facts.Add($"{s.CardsRemaining} kart");
+        if (s.WaitsUntil.Length > 0) facts.Add($"Saat {s.WaitsUntil} olunca başlar");
         if (s.WalletFormatted.Length > 0) facts.Add(s.WalletFormatted);
         if (s.BgrUnusedCount > 0) facts.Add($"BGR: {s.BgrUnusedCount}");
 
@@ -83,7 +85,7 @@ public static class AccountViews
             }
             else
             {
-                buttons.Children.Add(s.IsPaused ? Ui.PrimaryBtn("Devam Et", () => Run("resume")) : Ui.SecondaryBtn("Duraklat", () => Run("pause")));
+                if (s.WaitsUntil.Length == 0) buttons.Children.Add(s.IsPaused ? Ui.PrimaryBtn("Devam Et", () => Run("resume")) : Ui.SecondaryBtn("Duraklat", () => Run("pause")));
                 buttons.Children.Add(Ui.SecondaryBtn("Durdur", () => Run("reset")));
             }
             buttons.Children.Add(Ui.SecondaryBtn("Bağlantıyı Kes", () => Run("stop")));

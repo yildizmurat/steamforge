@@ -174,7 +174,7 @@ public sealed class MainView : UserControl
         if (_activeBarTimer is not null && st.IsActive)
         {
             _activeBarTimer.Text = st.IsPaused
-                ? L.T("Duraklatıldı")
+                ? L.T(st.PauseLabel)
                 : Formatters.FormatDurationSeconds(st.ElapsedSeconds);
         }
         UpdateWindowTitle();
@@ -191,7 +191,7 @@ public sealed class MainView : UserControl
             return;
         }
         var mode = st.Mode == IdlingMode.CardFarm ? "Kartlar" : "Saat Kas";
-        var suffix = st.IsPaused ? "Duraklatıldı" : Formatters.FormatDurationSeconds(st.ElapsedSeconds);
+        var suffix = st.IsPaused ? st.PauseLabel : Formatters.FormatDurationSeconds(st.ElapsedSeconds);
         WindowTitleChanged?.Invoke($"{AppInfo.Name} — {L.T(mode)} ({L.T(suffix)})");
     }
 
@@ -480,7 +480,7 @@ public sealed class MainView : UserControl
         var st = _state.ActiveBot.Idler.Status;
         var mode = st.Mode == IdlingMode.CardFarm ? "Kartlar" : "Saat Kas";
         var summary = st.Games.Count > 0 ? st.Games[0].Name + (st.Games.Count > 1 ? $" +{st.Games.Count - 1}" : "") : (st.CustomTitle ?? "Aktif");
-        _activeBarTimer = Ui.Mono(st.IsPaused ? L.T("Duraklatıldı") : Formatters.FormatDurationSeconds(st.ElapsedSeconds), Palette.Accent, 12);
+        _activeBarTimer = Ui.Mono(st.IsPaused ? L.T(st.PauseLabel) : Formatters.FormatDurationSeconds(st.ElapsedSeconds), Palette.Accent, 12);
         return new Border
         {
             Background = Palette.Brush(Palette.SurfaceElevated),
@@ -488,9 +488,9 @@ public sealed class MainView : UserControl
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(12, 8),
             Child = Ui.SplitRow(
-                Ui.Col(1, Ui.Body($"{mode}: {summary}", size: 12, weight: FontWeight.SemiBold, wrap: false), _activeBarTimer),
+                Ui.Col(1, Ui.Body($"{L.T(mode)}: {summary}", size: 12, weight: FontWeight.SemiBold, wrap: false), _activeBarTimer),
                 Ui.Row(6, VerticalAlignment.Center,
-                    Ui.SecondaryBtn(st.IsPaused ? "Devam" : "Duraklat", () =>
+                    st.IsWaiting ? new Border() : Ui.SecondaryBtn(st.IsPaused ? "Devam" : "Duraklat", () =>
                     {
                         var idler = _state.ActiveBot.Idler;
                         _ = idler.Status.IsPaused ? idler.ResumeIdlingAsync() : idler.PauseIdlingAsync();

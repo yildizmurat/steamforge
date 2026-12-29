@@ -11,6 +11,7 @@ namespace SteamForge.Core.Steam;
 /// </summary>
 public sealed class IdlerCoordinator : IDisposable
 {
+    private const string OtherDevicePlays = "Başka cihazda oyun açıldı";
     private readonly ISteamGateway _gateway;
     private readonly SteamWebClient _webClient;
     private readonly SettingsStore _settings;
@@ -19,7 +20,7 @@ public sealed class IdlerCoordinator : IDisposable
     private readonly string _botTag;
     private readonly Func<IReadOnlyList<uint>, Task>? _onFarmingStarted;
     private readonly Func<uint, string, int, Task>? _onCardDropped;
-    private readonly Func<int, bool, Task>? _onFarmingFinished;
+    private readonly Func<int, bool, bool, Task>? _onFarmingFinished;
 
     private readonly object _gate = new();
     private CancellationTokenSource? _loopCts;
@@ -42,6 +43,8 @@ public sealed class IdlerCoordinator : IDisposable
     public bool IsLoadingGames { get; private set; }
     public string? GamesError { get; private set; }
     public int LastSessionDropped { get; private set; }
+    /// <summary>The clock for the hours of the user. Tests set their own.</summary>
+    public Func<DateTime> LocalNow { get; set; } = () => DateTime.Now;
 
     public event Action? StateChanged;
     public event Action<string>? MessageRaised;
@@ -55,7 +58,7 @@ public sealed class IdlerCoordinator : IDisposable
         string botTag = "main",
         Func<IReadOnlyList<uint>, Task>? onFarmingStarted = null,
         Func<uint, string, int, Task>? onCardDropped = null,
-        Func<int, bool, Task>? onFarmingFinished = null)
+        Func<int, bool, bool, Task>? onFarmingFinished = null)
     {
         _gateway = gateway;
         _webClient = webClient;
@@ -247,24 +250,59 @@ public sealed class IdlerCoordinator : IDisposable
         }
 
         await StopInternalAsync(clearGames: false, ct).ConfigureAwait(false);
+        _service.StartService();
+        // Games named in a command are played at once: whoever types them means now.
+        var keepsHours = overrideAppIds is null && overrideCustomTitle is null;
+        await PlayHoursAsync(ids, title, _settings.Current.TargetDurationMinutes, keepsHours, null, ct).ConfigureAwait(false);
+        if (!Status.IsWaiting)
+            _log.Success($"Saat kasma başladı ({ids.Length} oyun{(string.IsNullOrWhiteSpace(title) ? "" : $" • {title}")}).", _botTag);
+        StartTicker();
+        return true;
+    }
+
+    private bool HoursOpen => BoostHours.IsOpen(_settings.Current, LocalNow());
+
+    private async Task PlayHoursAsync(IReadOnlyList<uint> ids, string? title, int targetMinutes, bool keepsHours, CardFarmStats? stats, CancellationToken ct)
+    {
+        title = string.IsNullOrWhiteSpace(title) ? null : title;
+        var waits = keepsHours && !HoursOpen;
         _activeStartMs = NowMs();
         _segmentStartMs = _activeStartMs;
         _accumulatedElapsedSec = 0;
-        _service.StartService();
-
-        var games = ResolveActiveGames(ids);
         Status = new IdlingStatus(
             Mode: IdlingMode.HourBoost,
+            IsPaused: waits,
+            PauseReason: waits ? IdlingStatus.OutsideHours : null,
             StartedAtMs: _activeStartMs,
-            TargetDurationMinutes: _settings.Current.TargetDurationMinutes,
-            ActiveGames: games,
-            CustomTitle: string.IsNullOrWhiteSpace(title) ? null : title);
+            TargetDurationMinutes: targetMinutes,
+            ActiveGames: ResolveActiveGames(ids),
+            CustomTitle: title,
+            CardStats: stats,
+            KeepsHours: keepsHours);
         Notify();
+        await _gateway.SetGamesPlayedAsync(waits ? Array.Empty<uint>() : ids, waits ? null : title, ct).ConfigureAwait(false);
+        if (waits) LogWaiting();
+    }
 
-        await _gateway.SetGamesPlayedAsync(ids, title, ct).ConfigureAwait(false);
-        _log.Success($"Saat kasma başladı ({ids.Length} oyun{(string.IsNullOrWhiteSpace(title) ? "" : $" • {title}")}).", _botTag);
-        StartTicker();
-        return true;
+    private void LogWaiting() => _log.Info($"Saat aralığı dışında, saat kasma {BoostHours.Clock(_settings.Current.BoostFromMinute)} olunca başlar.", _botTag);
+
+    /// <summary>Waits outside the hours of the user and goes on when they begin. A pause by the user or by another device stays.</summary>
+    private async Task FollowHoursAsync()
+    {
+        if (!Status.KeepsHours) return;
+        if (!HoursOpen)
+        {
+            if (!Status.IsPaused) await PauseIdlingAsync(IdlingStatus.OutsideHours).ConfigureAwait(false);
+            return;
+        }
+        if (!Status.IsWaiting) return;
+        var s = _settings.Current;
+        if (_gateway.IsPlayingOnOtherClient && s.AutoPauseOnOtherSession && !s.IgnoreClientStatus)
+        {
+            Status = Status with { PauseReason = OtherDevicePlays };
+            Notify();
+        }
+        else await ResumeIdlingAsync().ConfigureAwait(false);
     }
 
     public async Task UpdateHourBoostGamesAsync(CancellationToken ct = default)
@@ -274,7 +312,7 @@ public sealed class IdlerCoordinator : IDisposable
         var title = _settings.Current.CustomHourBoostTitle;
         if (ids.Length == 0 && string.IsNullOrWhiteSpace(title)) return;
 
-        Status = Status with { ActiveGames = ResolveActiveGames(ids), CustomTitle = string.IsNullOrWhiteSpace(title) ? null : title };
+        Status = Status with { ActiveGames = ResolveActiveGames(ids), CustomTitle = string.IsNullOrWhiteSpace(title) ? null : title, KeepsHours = true };
         Notify();
         if (!Status.IsPaused)
             await _gateway.SetGamesPlayedAsync(ids, title, ct).ConfigureAwait(false);
@@ -285,7 +323,7 @@ public sealed class IdlerCoordinator : IDisposable
 
     public async Task PauseIdlingAsync(string reason = "Kullanıcı duraklattı", long resumeAfterSeconds = 0, CancellationToken ct = default)
     {
-        if (!Status.IsActive || Status.IsPaused) return;
+        if (!Status.IsActive || (Status.IsPaused && !Status.IsWaiting)) return;
         _accumulatedElapsedSec = ComputeElapsedSeconds();
         Status = Status with { IsPaused = true, PauseReason = reason, ElapsedSeconds = _accumulatedElapsedSec };
         Notify();
@@ -313,6 +351,14 @@ public sealed class IdlerCoordinator : IDisposable
     {
         if (!Status.IsActive || !Status.IsPaused) return;
         _resumeTimerCts?.Cancel();
+        if (Status.KeepsHours && !HoursOpen)
+        {
+            if (Status.IsWaiting) return;
+            Status = Status with { PauseReason = IdlingStatus.OutsideHours };
+            Notify();
+            LogWaiting();
+            return;
+        }
         _segmentStartMs = NowMs();
         Status = Status with { IsPaused = false, PauseReason = null };
         Notify();
@@ -373,8 +419,8 @@ public sealed class IdlerCoordinator : IDisposable
                 {
                     _log.Success($"Tüm kart hakları tamamlandı! (Bu oturum: {_sessionCardsDropped} kart)", _botTag);
                     var next = GamesAfterFarming(s);
-                    if (_onFarmingFinished is not null) _ = _onFarmingFinished(_sessionCardsDropped, next is not null);
-                    if (next is { } hours) await ContinueWithHoursAsync(hours.Ids, hours.Title, hours.TargetMinutes, ct).ConfigureAwait(false);
+                    if (_onFarmingFinished is not null) _ = _onFarmingFinished(_sessionCardsDropped, next is not null, next is { KeepsHours: true } && !HoursOpen);
+                    if (next is { } hours) await ContinueWithHoursAsync(hours.Ids, hours.Title, hours.TargetMinutes, hours.KeepsHours, ct).ConfigureAwait(false);
                     else await StopInternalAsync(clearGames: true, ct).ConfigureAwait(false);
                     return;
                 }
@@ -398,35 +444,23 @@ public sealed class IdlerCoordinator : IDisposable
     }
 
     /// <summary>What to play once every card has dropped: the idle games if set, else the hour boost selection. Null means stay idle.</summary>
-    private (IReadOnlyList<uint> Ids, string? Title, int TargetMinutes)? GamesAfterFarming(AppSettings s)
+    private (IReadOnlyList<uint> Ids, string? Title, int TargetMinutes, bool KeepsHours)? GamesAfterFarming(AppSettings s)
     {
         var idle = s.GamesPlayedWhileIdle ?? Array.Empty<uint>();
         if (idle.Count > 0 || !string.IsNullOrWhiteSpace(s.CustomGamePlayedWhileIdle))
-            return (idle, s.CustomGamePlayedWhileIdle, 0);
+            return (idle, s.CustomGamePlayedWhileIdle, 0, false);
         var selected = _settings.SelectedHourBoostIds.ToArray();
         if (s.HourBoostAfterFarming && (selected.Length > 0 || !string.IsNullOrWhiteSpace(s.CustomHourBoostTitle)))
-            return (selected, s.CustomHourBoostTitle, s.TargetDurationMinutes);
+            return (selected, s.CustomHourBoostTitle, s.TargetDurationMinutes, true);
         return null;
     }
 
     /// <summary>Changes the running session in place: stopping it first would end the Android service, which cannot be started again in the background.</summary>
-    private async Task ContinueWithHoursAsync(IReadOnlyList<uint> ids, string? title, int targetMinutes, CancellationToken ct)
+    private async Task ContinueWithHoursAsync(IReadOnlyList<uint> ids, string? title, int targetMinutes, bool keepsHours, CancellationToken ct)
     {
-        title = string.IsNullOrWhiteSpace(title) ? null : title;
-        _activeStartMs = NowMs();
-        _segmentStartMs = _activeStartMs;
-        _accumulatedElapsedSec = 0;
-        var games = ResolveActiveGames(ids);
-        Status = new IdlingStatus(
-            Mode: IdlingMode.HourBoost,
-            StartedAtMs: _activeStartMs,
-            TargetDurationMinutes: targetMinutes,
-            ActiveGames: games,
-            CustomTitle: title,
-            CardStats: new CardFarmStats(FarmPhase.IdleWhileEmpty, SessionCardsDropped: _sessionCardsDropped));
-        Notify();
-        await _gateway.SetGamesPlayedAsync(ids, title, ct).ConfigureAwait(false);
-        _log.Info($"Kartlar bitti, saat kasmaya geçildi: {string.Join(", ", games.Take(3).Select(g => g.Name).Append(title).Where(n => n is not null))}", _botTag);
+        await PlayHoursAsync(ids, title, targetMinutes, keepsHours, new CardFarmStats(FarmPhase.IdleWhileEmpty, SessionCardsDropped: _sessionCardsDropped), ct).ConfigureAwait(false);
+        if (!Status.IsWaiting)
+            _log.Info($"Kartlar bitti, saat kasmaya geçildi: {string.Join(", ", Status.Games.Take(3).Select(g => g.Name).Append(Status.CustomTitle).Where(n => n is not null))}", _botTag);
     }
 
     private void StartTicker()
@@ -441,7 +475,9 @@ public sealed class IdlerCoordinator : IDisposable
             {
                 while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 {
-                    if (!Status.IsActive || Status.IsPaused) continue;
+                    if (!Status.IsActive) continue;
+                    await FollowHoursAsync().ConfigureAwait(false);
+                    if (Status.IsPaused) continue;
                     var elapsed = ComputeElapsedSeconds();
                     Status = Status with { ElapsedSeconds = elapsed };
 
@@ -521,9 +557,9 @@ public sealed class IdlerCoordinator : IDisposable
         var s = _settings.Current;
         if (s.IgnoreClientStatus || !Status.IsActive) return;
         if (playingElsewhere && s.AutoPauseOnOtherSession && !Status.IsPaused)
-            _ = PauseIdlingAsync("Başka cihazda oyun açıldı");
+            _ = PauseIdlingAsync(OtherDevicePlays);
         else if (!playingElsewhere && s.AutoResumeAfterOtherSession && Status.IsPaused &&
-                 Status.PauseReason == "Başka cihazda oyun açıldı")
+                 Status.PauseReason == OtherDevicePlays)
             _ = ResumeIdlingAsync();
     }
 

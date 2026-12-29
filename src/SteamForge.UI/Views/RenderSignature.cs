@@ -49,5 +49,5 @@ public static class RenderSignature
     private static int Ref(object? o) => RuntimeHelpers.GetHashCode(o);
 
     private static string Describe(BotSummary s) =>
-        $"{s.Id}:{s.Name}:{s.AccountName}:{s.IsLoggedIn}:{s.IsActiveSelection}:{s.ConnectionState}:{s.Mode}:{s.IsPaused}:{string.Join('/', s.ActiveGameNames)}:{s.CardsRemaining}:{s.WalletFormatted}:{s.HasAuthenticator}:{s.BgrUnusedCount}";
+        $"{s.Id}:{s.Name}:{s.AccountName}:{s.IsLoggedIn}:{s.IsActiveSelection}:{s.ConnectionState}:{s.Mode}:{s.IsPaused}:{s.WaitsUntil}:{string.Join('/', s.ActiveGameNames)}:{s.CardsRemaining}:{s.WalletFormatted}:{s.HasAuthenticator}:{s.BgrUnusedCount}";
 }

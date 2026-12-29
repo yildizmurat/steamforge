@@ -67,6 +67,8 @@ Matches ArchiSteamFarm's `FarmingOrders` concept (tie-breakers ensure determinis
 | `AutoResumeAfterOtherSession` | `true` | Automatically resumes idling after your other Steam session closes. |
 | `AutoReconnect` | `true` | Reconnects automatically if Steam drops the connection. |
 | `TargetDurationMinutes` | `0` | Optional auto-stop timer (`0` = unlimited, max `10080` = 7 days). |
+| `BoostHoursOnly` | `false` | Boosts hours only between `BoostFromMinute` and `BoostUntilMinute`, every day. |
+| `BoostFromMinute` / `BoostUntilMinute` | `0` / `480` | Start and end as minutes of the day (`480` = 08:00). The end may be on the next day. The same value twice means the whole day. |
 | `PersonaPreference` | `Online` | Steam persona state while running: `Online`, `Away`, `Invisible`, or `Offline`. |
 | `GamesPlayedWhileIdle` | `[]` | Up to 32 AppIDs to idle automatically **after** card farming finishes (phase `IdleWhileEmpty`). |
 | `CustomGamePlayedWhileIdle` | `""` | Custom non-Steam game title displayed when `GamesPlayedWhileIdle` is active (or idle). |
@@ -79,6 +81,11 @@ Matches ArchiSteamFarm's `FarmingOrders` concept (tie-breakers ensure determinis
 Steam allows reporting up to **32 concurrent `game_id`s** per session (`MaxConcurrentGames = 32`).
 
 - **From the UI:** Pick up to 32 games from your library (sortable by `SelectedFirst`, `PlaytimeDesc`, `PlaytimeAsc`, `NameAsc`), optionally set a custom non-Steam title (`CustomHourBoostTitle`) and `TargetDurationMinutes`, then start. You can update the selected game list **live** while boosting.
+- **Only at certain hours:** Turn on **Boost only at certain hours** on the Boost Hours page and enter a start and an end, for example `22:00` and `06:00`. Outside these hours the session shows **Waiting** and plays nothing. When they begin it goes on by itself, every day until you stop it.
+  - The clock of the device that runs SteamForge counts, not the one of the browser.
+  - Waiting time does not count towards `TargetDurationMinutes`.
+  - It also applies when hour boosting takes over after card farming (`HourBoostAfterFarming`). It does not apply to card farming, `GamesPlayedWhileIdle` and `!play`.
+  - If you pause by hand, it stays paused until you resume it.
 - **From the Console / IPC:**
   ```text
   !play 730,440,570

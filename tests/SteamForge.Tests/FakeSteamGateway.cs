@@ -21,7 +21,7 @@ internal sealed class FakeSteamGateway : ISteamGateway
     public ulong? CurrentSteamId64 { get; private set; }
     public WalletInfo Wallet { get; } = new();
     public ConfirmedPlayingGame? ConfirmedPlaying => null;
-    public bool IsPlayingOnOtherClient => false;
+    public bool IsPlayingOnOtherClient { get; private set; }
 
     public IReadOnlyList<OwnedGame> Library { get; set; } = Array.Empty<OwnedGame>();
     public int OwnedGamesFetches;
@@ -75,7 +75,11 @@ internal sealed class FakeSteamGateway : ISteamGateway
     }
 
     public void RaiseNewInventoryItem() => NewInventoryItemsReceived?.Invoke();
-    public void RaiseOtherClient(bool playing) => OtherClientPlayingChanged?.Invoke(playing);
+    public void RaiseOtherClient(bool playing)
+    {
+        IsPlayingOnOtherClient = playing;
+        OtherClientPlayingChanged?.Invoke(playing);
+    }
 
     public void LoginWithCredentials(string username, string password, bool remember) { }
     public void LoginWithQr(bool remember)
