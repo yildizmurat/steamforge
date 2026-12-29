@@ -1,0 +1,4 @@
+# The same line endings on every system: texts over several lines and the service files need them.
+* text=auto eol=lf
+*.png binary
+*.ico binary
