@@ -112,7 +112,7 @@ SteamForge has **zero telemetry or analytics**. It only contacts:
 **Can I run SteamForge while playing a game on my PC?**
 Yes. By default `AutoPauseOnOtherSession = true` and `AutoResumeAfterOtherSession = true`, so SteamForge pauses idling automatically when you start playing on the official Steam client and resumes when you finish.
 
-**Why won't `SteamForge-v3.1.1-android.apk` install over `v3.1.0` or older?**
+**Why won't `SteamForge-v3.2.0-android.apk` install over `v3.1.0` or older?**
 From `v3.1.1` on, every release APK carries the same signature and installs over the previous one. `v3.1.0` and older are signed differently: uninstall them once first. This erases their sign-in and settings on the phone.
 
 **Why are some achievements locked/read-only?**

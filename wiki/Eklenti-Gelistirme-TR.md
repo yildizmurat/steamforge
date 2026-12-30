@@ -154,7 +154,7 @@ public sealed class SampleStatsPlugin : ICommandPlugin, IFarmingPlugin, IHttpEnd
    ```bash
    dotnet build src/SteamForge.SamplePlugin/SteamForge.SamplePlugin.csproj -c Release
    ```
-2. Oluşan `.dll` dosyasını (ör. `SteamForge.SamplePlugin.dll` veya [Releases](https://github.com/yildizmurat/steamforge/releases) sayfasındaki `SteamForge.SamplePlugin-v3.1.1.dll`) `<data-dir>/plugins/` klasörüne kopyalayın. Eklenti ekleme masaüstü ve başsız sürümde çalışır, Android'de çalışmaz.
+2. Oluşan `.dll` dosyasını (ör. `SteamForge.SamplePlugin.dll` veya [Releases](https://github.com/yildizmurat/steamforge/releases) sayfasındaki `SteamForge.SamplePlugin-v3.2.0.dll`) `<data-dir>/plugins/` klasörüne kopyalayın. Eklenti ekleme masaüstü ve başsız sürümde çalışır, Android'de çalışmaz.
 3. Uygulamayı kapatmadan eklentileri yenileyin:
    - **Konsol:** `!plugin reload` (ardından `!plugins` ile doğrulayın)
    - **IPC:** `POST /api/v1/plugins/reload`

@@ -3,7 +3,7 @@
   <h1>SteamForge</h1>
   <p><strong>Cross-platform Steam companion for Android, Windows, Linux &amp; Raspberry Pi</strong></p>
   <p>
-    <a href="https://github.com/yildizmurat/steamforge/releases"><img src="https://img.shields.io/badge/release-v3.1.1-66C0F4?style=flat-square" alt="Release v3.1.1" /></a>
+    <a href="https://github.com/yildizmurat/steamforge/releases"><img src="https://img.shields.io/badge/release-v3.2.0-66C0F4?style=flat-square" alt="Release v3.2.0" /></a>
     <img src="https://img.shields.io/badge/.NET-10%20LTS-512BD4?style=flat-square" alt=".NET 10 LTS" />
     <img src="https://img.shields.io/badge/SteamKit2-3.5.0-1B2838?style=flat-square" alt="SteamKit2 3.5.0" />
     <img src="https://img.shields.io/badge/Avalonia%20UI-12.2.2-8B44AC?style=flat-square" alt="Avalonia UI 12.2.2" />
@@ -42,19 +42,19 @@ It brings together trading card farming, hour boosting, multi-bot management, an
 
 - **English & Turkish:** The app, web interface, Telegram bot, command replies and notifications, switchable at any time.
 
-### Downloads (`v3.1.1`)
+### Downloads (`v3.2.0`)
 Download prebuilt binaries from [Releases](https://github.com/yildizmurat/steamforge/releases) (verify with `SHA256SUMS.txt`):
 
 | Platform / Role | Artifact |
 | :--- | :--- |
-| **Android** (API 26+, multi-ABI) | `SteamForge-v3.1.1-android.apk` |
-| **Windows x64** (Desktop GUI) | `SteamForge-v3.1.1-windows-x64.zip` |
-| **Linux x64** (Desktop GUI) | `SteamForge-v3.1.1-linux-x64.tar.gz` |
-| **Raspberry Pi / ARM64** (Headless CLI/IPC) | `SteamForge-v3.1.1-headless-linux-arm64.tar.gz` |
-| **Linux x64** (Headless CLI/IPC) | `SteamForge-v3.1.1-headless-linux-x64.tar.gz` |
-| **Windows x64** (Headless CLI/IPC) | `SteamForge-v3.1.1-headless-windows-x64.zip` |
-| **MatchHub** (1:1 Swap Coordinator) | `SteamForge-v3.1.1-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
-| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.1.1.dll` |
+| **Android** (API 26+, multi-ABI) | `SteamForge-v3.2.0-android.apk` |
+| **Windows x64** (Desktop GUI) | `SteamForge-v3.2.0-windows-x64.zip` |
+| **Linux x64** (Desktop GUI) | `SteamForge-v3.2.0-linux-x64.tar.gz` |
+| **Raspberry Pi / ARM64** (Headless CLI/IPC) | `SteamForge-v3.2.0-headless-linux-arm64.tar.gz` |
+| **Linux x64** (Headless CLI/IPC) | `SteamForge-v3.2.0-headless-linux-x64.tar.gz` |
+| **Windows x64** (Headless CLI/IPC) | `SteamForge-v3.2.0-headless-windows-x64.zip` |
+| **MatchHub** (1:1 Swap Coordinator) | `SteamForge-v3.2.0-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
+| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.2.0.dll` |
 | **Checksums** | `SHA256SUMS.txt` |
 
 > **Android upgrade note:** From `v3.1.1` on, every release APK carries the same signature and installs over the previous one. `v3.1.0` and older are signed differently: uninstall them once first. This erases their sign-in and settings on the phone. If you build it yourself, sign with your own release keystore.
@@ -131,19 +131,19 @@ Koleksiyon kartı düşürme, saat kasma, çoklu bot yönetimi, ASF tarzı komut
 
 - **Türkçe & İngilizce:** Uygulama, web arayüzü, Telegram botu, komut yanıtları ve bildirimler; dil istenildiği an değişir.
 
-### İndirme (`v3.1.1`)
+### İndirme (`v3.2.0`)
 Hazır paketleri [Releases](https://github.com/yildizmurat/steamforge/releases) sayfasından indirebilir (`SHA256SUMS.txt` ile doğrulayabilirsin):
 
 | Platform / Görev | Dosya |
 | :--- | :--- |
-| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.1.1-android.apk` |
-| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.1.1-windows-x64.zip` |
-| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.1.1-linux-x64.tar.gz` |
-| **Raspberry Pi / ARM64** (Başsız CLI/IPC) | `SteamForge-v3.1.1-headless-linux-arm64.tar.gz` |
-| **Linux x64** (Başsız CLI/IPC) | `SteamForge-v3.1.1-headless-linux-x64.tar.gz` |
-| **Windows x64** (Başsız CLI/IPC) | `SteamForge-v3.1.1-headless-windows-x64.zip` |
-| **MatchHub** (1:1 Takas Sunucusu) | `SteamForge-v3.1.1-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
-| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.1.1.dll` |
+| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.2.0-android.apk` |
+| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.2.0-windows-x64.zip` |
+| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.2.0-linux-x64.tar.gz` |
+| **Raspberry Pi / ARM64** (Başsız CLI/IPC) | `SteamForge-v3.2.0-headless-linux-arm64.tar.gz` |
+| **Linux x64** (Başsız CLI/IPC) | `SteamForge-v3.2.0-headless-linux-x64.tar.gz` |
+| **Windows x64** (Başsız CLI/IPC) | `SteamForge-v3.2.0-headless-windows-x64.zip` |
+| **MatchHub** (1:1 Takas Sunucusu) | `SteamForge-v3.2.0-matchhub-{linux-arm64,linux-x64}.tar.gz` / `-windows-x64.zip` |
+| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.2.0.dll` |
 | **Doğrulama Özetleri** | `SHA256SUMS.txt` |
 
 > **Android yükseltme notu:** `v3.1.1` ve sonrası aynı imzayı taşır, bir öncekinin üstüne kurulur. `v3.1.0` ve öncesi farklı imzalıdır: önce bir kez kaldır. Bu, telefondaki girişi ve ayarları siler. Kendin derliyorsan kendi release `keystore` dosyanla imzala.

@@ -154,7 +154,7 @@ public sealed class SampleStatsPlugin : ICommandPlugin, IFarmingPlugin, IHttpEnd
    ```bash
    dotnet build src/SteamForge.SamplePlugin/SteamForge.SamplePlugin.csproj -c Release
    ```
-2. Copy the resulting `.dll` (for example `SteamForge.SamplePlugin.dll`, or download `SteamForge.SamplePlugin-v3.1.1.dll` from [Releases](https://github.com/yildizmurat/steamforge/releases)) into `<data-dir>/plugins/`. Adding plugins works on desktop and headless, not on Android.
+2. Copy the resulting `.dll` (for example `SteamForge.SamplePlugin.dll`, or download `SteamForge.SamplePlugin-v3.2.0.dll` from [Releases](https://github.com/yildizmurat/steamforge/releases)) into `<data-dir>/plugins/`. Adding plugins works on desktop and headless, not on Android.
 3. Reload plugins without restarting:
    - **Console:** `!plugin reload` (then verify with `!plugins`)
    - **IPC:** `POST /api/v1/plugins/reload`

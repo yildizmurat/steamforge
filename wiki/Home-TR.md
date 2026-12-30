@@ -2,7 +2,7 @@
 
 # SteamForge Wiki'ye Hoş Geldiniz
 
-**SteamForge** (`v3.1.1`), **C# (.NET 10 LTS)**, **SteamKit2 3.5.0** ve **Avalonia UI 12.2.2** kullanılarak sıfırdan özgün olarak yazılmış çoklu platform bir Steam yardımcı uygulamasıdır. **Android**, **Windows**, **Linux** ve başsız **Raspberry Pi (ARM64)** üzerinde çalışır.
+**SteamForge** (`v3.2.0`), **C# (.NET 10 LTS)**, **SteamKit2 3.5.0** ve **Avalonia UI 12.2.2** kullanılarak sıfırdan özgün olarak yazılmış çoklu platform bir Steam yardımcı uygulamasıdır. **Android**, **Windows**, **Linux** ve başsız **Raspberry Pi (ARM64)** üzerinde çalışır.
 
 ## Türkçe Dokümantasyon Dizini
 

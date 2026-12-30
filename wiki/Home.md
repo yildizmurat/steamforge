@@ -2,7 +2,7 @@
 
 # Welcome to the SteamForge Wiki
 
-**SteamForge** (`v3.1.1`) is a clean-room, cross-platform Steam companion written from scratch in **C# (.NET 10 LTS)**, **SteamKit2 3.5.0**, and **Avalonia UI 12.2.2**. It runs on **Android**, **Windows**, **Linux**, and headless **Raspberry Pi (ARM64)**.
+**SteamForge** (`v3.2.0`) is a clean-room, cross-platform Steam companion written from scratch in **C# (.NET 10 LTS)**, **SteamKit2 3.5.0**, and **Avalonia UI 12.2.2**. It runs on **Android**, **Windows**, **Linux**, and headless **Raspberry Pi (ARM64)**.
 
 > **Turkish speakers / Türkçe okuyucular:** Tüm rehberlerin eksiksiz Türkçe sürümlerine [Ana Sayfa (TR)](Home-TR) üzerinden veya sağdaki kenar çubuğundan ulaşabilirsiniz.
 

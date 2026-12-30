@@ -112,7 +112,7 @@ SteamForge'da **hiçbir telemetri veya analitik yoktur**. Yalnızca şu adresler
 **Bilgisayarımda oyun oynarken SteamForge çalışabilir mi?**
 Evet. Varsayılan olarak `AutoPauseOnOtherSession = true` ve `AutoResumeAfterOtherSession = true` açıktır; resmi Steam istemcisinden oyun açtığınızda SteamForge kasmayı otomatik duraklatır, kapattığınızda devam eder.
 
-**`SteamForge-v3.1.1-android.apk` neden `v3.1.0` ve öncesinin üzerine kurulmuyor?**
+**`SteamForge-v3.2.0-android.apk` neden `v3.1.0` ve öncesinin üzerine kurulmuyor?**
 `v3.1.1` ve sonrası aynı imzayı taşır, bir öncekinin üstüne kurulur. `v3.1.0` ve öncesi farklı imzalıdır: önce bir kez kaldırın. Bu, telefondaki girişi ve ayarları siler.
 
 **Bazı başarımlar neden kilitli / salt okunur görünüyor?**

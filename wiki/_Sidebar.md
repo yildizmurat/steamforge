@@ -24,5 +24,5 @@
 
 ### Links / Bağlantılar
 - [GitHub Repository](https://github.com/yildizmurat/steamforge)
-- [Releases (v3.1.1)](https://github.com/yildizmurat/steamforge/releases)
+- [Releases (v3.2.0)](https://github.com/yildizmurat/steamforge/releases)
 - [Issues](https://github.com/yildizmurat/steamforge/issues)

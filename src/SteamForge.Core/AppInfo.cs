@@ -3,7 +3,7 @@ namespace SteamForge.Core;
 public static class AppInfo
 {
     public const string Name = "SteamForge";
-    public const string Version = "3.1.1";
+    public const string Version = "3.2.0";
     public static readonly Version ParsedVersion = new(3, 0, 1);
     public const string RepositoryUrl = "https://github.com/yildizmurat/steamforge";
     public const int DefaultIpcPort = 1242;

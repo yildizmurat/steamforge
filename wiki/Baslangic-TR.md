@@ -2,22 +2,22 @@
 
 # Başlangıç & Kurulum
 
-Bu rehber **SteamForge v3.1.1** sürümünü indirmeyi, doğrulama özetini (`SHA256SUMS.txt`) kontrol etmeyi, platformlara göre kurmayı, Steam'e ilk kez giriş yapmayı ve veri klasörlerini bulmayı anlatır.
+Bu rehber **SteamForge v3.2.0** sürümünü indirmeyi, doğrulama özetini (`SHA256SUMS.txt`) kontrol etmeyi, platformlara göre kurmayı, Steam'e ilk kez giriş yapmayı ve veri klasörlerini bulmayı anlatır.
 
-## 1. Sürümü İndirin (`v3.1.1`)
+## 1. Sürümü İndirin (`v3.2.0`)
 
 Cihazınıza uygun hazır paketi [GitHub Releases](https://github.com/yildizmurat/steamforge/releases) sayfasından indirin:
 
 | Platform / Görev | Dosya | Boyut (yakl.) | Notlar |
 | :--- | :--- | :--- | :--- |
-| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.1.1-android.apk` | ~70 MB | Android 8.0 ve üzeri; `targetSdk 36`. |
-| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.1.1-windows-x64.zip` | ~74 MB | Kendi kendine yeterli; ayrı `.NET` kurulumu gerekmez. |
-| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.1.1-linux-x64.tar.gz` | ~47 MB | Kendi kendine yeterli; X11 veya Wayland gerektirir. |
-| **Raspberry Pi / ARM64** (Başsız) | `SteamForge-v3.1.1-headless-linux-arm64.tar.gz` | ~32 MB | Arayüz / Skia yok; 64-bit Raspberry Pi OS için ideal. |
-| **Linux x64** (Başsız) | `SteamForge-v3.1.1-headless-linux-x64.tar.gz` | ~34 MB | Arayüz / Skia yok; VPS ve sunucular için ideal. |
-| **Windows x64** (Başsız) | `SteamForge-v3.1.1-headless-windows-x64.zip` | ~34 MB | Yalnızca CLI ve IPC sunucusu. |
-| **MatchHub** (ARM64 / Linux / Win) | `SteamForge-v3.1.1-matchhub-*.{tar.gz,zip}` | ~32–34 MB | İsteğe bağlı kendi barındıracağınız 1:1 takas sunucusu. |
-| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.1.1.dll` | ~17 KB | `<data-dir>/plugins/` klasörüne bırakın. |
+| **Android** (API 26+, çoklu-ABI) | `SteamForge-v3.2.0-android.apk` | ~70 MB | Android 8.0 ve üzeri; `targetSdk 36`. |
+| **Windows x64** (Masaüstü GUI) | `SteamForge-v3.2.0-windows-x64.zip` | ~74 MB | Kendi kendine yeterli; ayrı `.NET` kurulumu gerekmez. |
+| **Linux x64** (Masaüstü GUI) | `SteamForge-v3.2.0-linux-x64.tar.gz` | ~47 MB | Kendi kendine yeterli; X11 veya Wayland gerektirir. |
+| **Raspberry Pi / ARM64** (Başsız) | `SteamForge-v3.2.0-headless-linux-arm64.tar.gz` | ~32 MB | Arayüz / Skia yok; 64-bit Raspberry Pi OS için ideal. |
+| **Linux x64** (Başsız) | `SteamForge-v3.2.0-headless-linux-x64.tar.gz` | ~34 MB | Arayüz / Skia yok; VPS ve sunucular için ideal. |
+| **Windows x64** (Başsız) | `SteamForge-v3.2.0-headless-windows-x64.zip` | ~34 MB | Yalnızca CLI ve IPC sunucusu. |
+| **MatchHub** (ARM64 / Linux / Win) | `SteamForge-v3.2.0-matchhub-*.{tar.gz,zip}` | ~32–34 MB | İsteğe bağlı kendi barındıracağınız 1:1 takas sunucusu. |
+| **Örnek C# Eklenti** | `SteamForge.SamplePlugin-v3.2.0.dll` | ~17 KB | `<data-dir>/plugins/` klasörüne bırakın. |
 | **Doğrulama Özetleri** | `SHA256SUMS.txt` | ~1 KB | Çalıştırmadan önce indirdiğiniz dosyayı doğrulayın. |
 
 ### `SHA256SUMS.txt` Doğrulama
@@ -29,14 +29,14 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 **Windows (PowerShell):**
 ```powershell
-Get-FileHash .\SteamForge-v3.1.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\SteamForge-v3.2.0-windows-x64.zip -Algorithm SHA256
 ```
 Çıkan özeti `SHA256SUMS.txt` içindeki ilgili satırla karşılaştırın.
 
 ## 2. Platform Kurulumu
 
 ### Android
-1. `SteamForge-v3.1.1-android.apk` dosyasını telefonunuza indirin.
+1. `SteamForge-v3.2.0-android.apk` dosyasını telefonunuza indirin.
 2. İstenirse tarayıcınız veya dosya yöneticiniz için bilinmeyen uygulamalardan yükleme izni verin ve APK'yı kurun.
 3. Android 13+ (API 33+) cihazlarda ön plan servis bildirimi ve istek listesi indirim alarmları için bildirim iznini onaylayın.
 4. Uzun oturumlar için Android ayarlarından **SteamForge**'u agresif pil optimizasyonundan hariç tutabilir ve gerekirse uygulama ayarlarından **Uyandırma Kilidi (`KeepWakeLock`)** seçeneğini açabilirsiniz.
@@ -44,19 +44,19 @@ Get-FileHash .\SteamForge-v3.1.1-windows-x64.zip -Algorithm SHA256
 > **Eski sürümden yükseltme:** `v3.1.1` ve sonrası aynı imzayı taşır, bir öncekinin üstüne kurulur. `v3.1.0` ve öncesi farklı imzalıdır: önce bir kez kaldırın. Bu, telefondaki girişi ve ayarları siler.
 
 ### Windows x64
-1. `SteamForge-v3.1.1-windows-x64.zip` arşivini `SteamForge` gibi bir klasöre çıkarın.
-2. Masaüstü arayüzü için `SteamForge.exe` dosyasını çalıştırın (CLI/IPC modu için `SteamForge.exe --headless` veya ayrı `SteamForge-v3.1.1-headless-windows-x64.zip` paketini kullanabilirsiniz).
+1. `SteamForge-v3.2.0-windows-x64.zip` arşivini `SteamForge` gibi bir klasöre çıkarın.
+2. Masaüstü arayüzü için `SteamForge.exe` dosyasını çalıştırın (CLI/IPC modu için `SteamForge.exe --headless` veya ayrı `SteamForge-v3.2.0-headless-windows-x64.zip` paketini kullanabilirsiniz).
 
 ### Linux x64 (Masaüstü)
 ```bash
-mkdir -p ~/steamforge && tar -xzf SteamForge-v3.1.1-linux-x64.tar.gz -C ~/steamforge
+mkdir -p ~/steamforge && tar -xzf SteamForge-v3.2.0-linux-x64.tar.gz -C ~/steamforge
 cd ~/steamforge
 ./SteamForge
 ```
 
 ### Raspberry Pi / Linux Sunucu (Başsız)
 ```bash
-mkdir -p ~/steamforge && tar -xzf SteamForge-v3.1.1-headless-linux-arm64.tar.gz -C ~/steamforge
+mkdir -p ~/steamforge && tar -xzf SteamForge-v3.2.0-headless-linux-arm64.tar.gz -C ~/steamforge
 cd ~/steamforge
 export STEAMFORGE_IPC_PASSWORD="guclu-bir-parola-secin"
 ./steamforge-headless --ipc-host=0.0.0.0 --ipc-port=1242 --lan-discovery

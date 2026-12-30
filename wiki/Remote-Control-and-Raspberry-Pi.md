@@ -210,7 +210,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo mkdir -p /opt/steamforge
-sudo tar -xzf SteamForge-v3.1.1-headless-linux-arm64.tar.gz -C /opt/steamforge
+sudo tar -xzf SteamForge-v3.2.0-headless-linux-arm64.tar.gz -C /opt/steamforge
 sudo cp docs/steamforge.env.example /opt/steamforge/.env   # fill it in
 sudo chown -R pi:pi /opt/steamforge
 sudo chmod 600 /opt/steamforge/.env

@@ -2,22 +2,22 @@
 
 # Getting Started
 
-This guide covers downloading **SteamForge v3.1.1**, verifying checksums, installing on each platform, signing in to Steam for the first time, and locating your data directory.
+This guide covers downloading **SteamForge v3.2.0**, verifying checksums, installing on each platform, signing in to Steam for the first time, and locating your data directory.
 
-## 1. Download a Release (`v3.1.1`)
+## 1. Download a Release (`v3.2.0`)
 
 Grab the prebuilt package for your device from [GitHub Releases](https://github.com/yildizmurat/steamforge/releases):
 
 | Platform / Role | File | Size (approx.) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Android** (API 26+, multi-ABI) | `SteamForge-v3.1.1-android.apk` | ~70 MB | Android 8.0 or newer; `targetSdk 36`. |
-| **Windows x64** (Desktop GUI) | `SteamForge-v3.1.1-windows-x64.zip` | ~74 MB | Self-contained; no separate `.NET` install needed. |
-| **Linux x64** (Desktop GUI) | `SteamForge-v3.1.1-linux-x64.tar.gz` | ~47 MB | Self-contained; requires X11 or Wayland. |
-| **Raspberry Pi / ARM64** (Headless) | `SteamForge-v3.1.1-headless-linux-arm64.tar.gz` | ~32 MB | No UI or Skia; ideal for 64-bit Raspberry Pi OS. |
-| **Linux x64** (Headless) | `SteamForge-v3.1.1-headless-linux-x64.tar.gz` | ~34 MB | No UI or Skia; ideal for VPS/servers. |
-| **Windows x64** (Headless) | `SteamForge-v3.1.1-headless-windows-x64.zip` | ~34 MB | CLI + IPC server only. |
-| **MatchHub** (ARM64 / Linux / Win) | `SteamForge-v3.1.1-matchhub-*.{tar.gz,zip}` | ~32–34 MB | Optional self-hosted 1:1 trade coordinator. |
-| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.1.1.dll` | ~17 KB | Drop into `<data-dir>/plugins/`. |
+| **Android** (API 26+, multi-ABI) | `SteamForge-v3.2.0-android.apk` | ~70 MB | Android 8.0 or newer; `targetSdk 36`. |
+| **Windows x64** (Desktop GUI) | `SteamForge-v3.2.0-windows-x64.zip` | ~74 MB | Self-contained; no separate `.NET` install needed. |
+| **Linux x64** (Desktop GUI) | `SteamForge-v3.2.0-linux-x64.tar.gz` | ~47 MB | Self-contained; requires X11 or Wayland. |
+| **Raspberry Pi / ARM64** (Headless) | `SteamForge-v3.2.0-headless-linux-arm64.tar.gz` | ~32 MB | No UI or Skia; ideal for 64-bit Raspberry Pi OS. |
+| **Linux x64** (Headless) | `SteamForge-v3.2.0-headless-linux-x64.tar.gz` | ~34 MB | No UI or Skia; ideal for VPS/servers. |
+| **Windows x64** (Headless) | `SteamForge-v3.2.0-headless-windows-x64.zip` | ~34 MB | CLI + IPC server only. |
+| **MatchHub** (ARM64 / Linux / Win) | `SteamForge-v3.2.0-matchhub-*.{tar.gz,zip}` | ~32–34 MB | Optional self-hosted 1:1 trade coordinator. |
+| **Sample C# Plugin** | `SteamForge.SamplePlugin-v3.2.0.dll` | ~17 KB | Drop into `<data-dir>/plugins/`. |
 | **Checksums** | `SHA256SUMS.txt` | ~1 KB | Verify downloaded archives before running. |
 
 ### Verifying `SHA256SUMS.txt`
@@ -29,14 +29,14 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 **Windows (PowerShell):**
 ```powershell
-Get-FileHash .\SteamForge-v3.1.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\SteamForge-v3.2.0-windows-x64.zip -Algorithm SHA256
 ```
 Compare the output against the matching line in `SHA256SUMS.txt`.
 
 ## 2. Platform Installation
 
 ### Android
-1. Download `SteamForge-v3.1.1-android.apk` on your phone.
+1. Download `SteamForge-v3.2.0-android.apk` on your phone.
 2. Allow installing unknown apps for your browser or file manager if prompted, then install.
 3. Grant notification permission on Android 13+ (API 33+) so the foreground idling service notification and wishlist discount alerts can be displayed.
 4. For long sessions, optionally exempt **SteamForge** from aggressive battery optimization in Android settings and enable **Keep Wake Lock** in app settings if needed.
@@ -44,19 +44,19 @@ Compare the output against the matching line in `SHA256SUMS.txt`.
 > **Upgrading from an older version:** From `v3.1.1` on, every release APK carries the same signature and installs over the previous one. `v3.1.0` and older are signed differently: uninstall them once first. This erases their sign-in and settings on the phone.
 
 ### Windows x64
-1. Extract `SteamForge-v3.1.1-windows-x64.zip` to a folder such as `SteamForge`.
-2. Run `SteamForge.exe` for the desktop UI (or run `SteamForge.exe --headless` / use the separate `SteamForge-v3.1.1-headless-windows-x64.zip` package for CLI/IPC mode).
+1. Extract `SteamForge-v3.2.0-windows-x64.zip` to a folder such as `SteamForge`.
+2. Run `SteamForge.exe` for the desktop UI (or run `SteamForge.exe --headless` / use the separate `SteamForge-v3.2.0-headless-windows-x64.zip` package for CLI/IPC mode).
 
 ### Linux x64 (Desktop)
 ```bash
-mkdir -p ~/steamforge && tar -xzf SteamForge-v3.1.1-linux-x64.tar.gz -C ~/steamforge
+mkdir -p ~/steamforge && tar -xzf SteamForge-v3.2.0-linux-x64.tar.gz -C ~/steamforge
 cd ~/steamforge
 ./SteamForge
 ```
 
 ### Raspberry Pi / Linux Server (Headless)
 ```bash
-mkdir -p ~/steamforge && tar -xzf SteamForge-v3.1.1-headless-linux-arm64.tar.gz -C ~/steamforge
+mkdir -p ~/steamforge && tar -xzf SteamForge-v3.2.0-headless-linux-arm64.tar.gz -C ~/steamforge
 cd ~/steamforge
 export STEAMFORGE_IPC_PASSWORD="choose-a-strong-password"
 ./steamforge-headless --ipc-host=0.0.0.0 --ipc-port=1242 --lan-discovery
